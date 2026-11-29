@@ -21,6 +21,7 @@ export const MODULES = [
   ['SHE_Target', 'SHE - Target Performance', 'report'],
   ['SHE_SAP', 'SHE - SAP per Orang', 'report'],
   ['SHE_Inspeksi', 'SHE - Jadwal Inspeksi', 'report'],
+  ['Rooster', 'Rooster operator dan checker', 'attendance'],
   ['SHE_Kegiatan', 'SHE - Kegiatan', 'report'],
   ['SHE_PICA', 'SHE - PICA Manpower', 'report'],
   ['SHE_Penyakit', 'SHE - Rekap Penyakit (PAK dan KAPTK)', 'report'],
