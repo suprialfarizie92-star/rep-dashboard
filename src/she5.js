@@ -117,7 +117,9 @@ function peopleOf(data, module, idKeys, y, m) {
   const used = new Set();
   const fromRoster = roster.map(p => {
     const k = personKey(p); used.add(k); const mr = byKey.get(k);
-    return mr ? { ...mr, ...idOf(p), pid: p.row_index, rowIdx: mr.row_index } : { Tahun: y, Bulan: m + 1, ...idOf(p), pid: p.row_index, rowIdx: null };
+    // Identitas: nilai bulan ini dipakai bila terisi, kalau kosong baru memakai daftar tetap (sebelumnya daftar tetap yang kosong menimpa data hasil impor).
+    const idMerge = mr ? Object.fromEntries(idKeys.map(f => [f, mr[f] !== undefined && mr[f] !== null && mr[f] !== '' ? mr[f] : (p[f] ?? '')])) : null;
+    return mr ? { ...mr, ...idMerge, pid: p.row_index, rowIdx: mr.row_index } : { Tahun: y, Bulan: m + 1, ...idOf(p), pid: p.row_index, rowIdx: null };
   });
   const only = stored.filter(r => !used.has(personKey(r))).map(r => ({ ...r, pid: null, rowIdx: r.row_index }));
   const rows = [...fromRoster, ...only].map((r, i) => ({ ...r, No: i + 1 }));

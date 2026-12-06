@@ -332,7 +332,10 @@ async function importer({ file, parse, label, A, module, year, month, run }) {
     for (const r of A.stored) if (!keep.has(r.row_index)) await deleteRec(module, r.row_index);
     const idk = module === M5.kk ? KK_ID : BMI_ID;
     const have = new Set(A.roster.map(personKey)); let next = Math.max(0, ...A.roster.map(r => r.row_index));
-    const baru = A.carried ? A.roster.map(r => ({ row_index: r.row_index, data: { Roster: 1, ...Object.fromEntries(idk.map(f => [f, r[f] ?? ''])) } })) : [];
+    // Daftar tetap ikut diperbarui dengan identitas dari file impor (hanya nilai yang terisi), supaya kolom baru seperti Umur dan TB/BB awal tidak kosong.
+    const imp = new Map(p.map(d => [personKey(d), d]));
+    const pick = (r, f) => { const v = imp.get(personKey(r))?.[f]; return v !== undefined && v !== null && v !== '' ? v : (r[f] ?? ''); };
+    const baru = A.roster.map(r => ({ row_index: r.row_index, data: { Roster: 1, ...Object.fromEntries(idk.map(f => [f, pick(r, f)])) } }));
     p.forEach(d => { const k = personKey(d); if (k && !have.has(k)) { have.add(k); next += 1; baru.push({ row_index: next, data: { Roster: 1, ...Object.fromEntries((module === M5.kk ? KK_ID : BMI_ID).map(f => [f, d[f] ?? ''])) } }); } });
     if (baru.length) await saveMany(module, baru);
   }, `${label} ${BULAN[month]} ${year} diimpor.`, 'Mengimpor...');
