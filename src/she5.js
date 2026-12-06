@@ -97,7 +97,7 @@ const ach = (a, p) => (p > 0 ? a / p : null);
  *  Orang di roster muncul setiap bulan (kosong bila belum ada data) sampai dihapus. */
 export const personKey = r => String(r?.NRP || '').trim().toUpperCase() || String(r?.Nama || '').trim().toUpperCase();
 export const KK_ID = ['NRP', 'NRPSAP', 'Nama', 'Usia', 'Jabatan', 'Perusahaan'];
-export const BMI_ID = ['NRP', 'Nama', 'Jabatan', 'Perusahaan', 'BMIAwal'];
+export const BMI_ID = ['NRP', 'Nama', 'Umur', 'Jabatan', 'Perusahaan', 'TBAwal', 'BBAwal', 'BMIAwal', 'LPAwal'];
 function peopleOf(data, module, idKeys, y, m) {
   const all = rowsOf(data, module);
   const stored = all.filter(r => !r.Roster && inMonth(r, y, m)).sort((a, b) => Number(a.No) - Number(b.No) || a.row_index - b.row_index);
@@ -143,11 +143,20 @@ export function buildKK(data, y, m, emps = []) {
   return { rows, stored, roster, only, carried: P0.carried, from: P0.from, n: rows.length, p1, p2, a1: ach(p1, rows.length), a2: ach(p2, rows.length), mtd: ach(p1 + p2, rows.length * 2) };
 }
 
-export const bmiOf = (tb, bb) => { const h = n0(tb); const w = n0(bb); return h && w ? w / (h * h) : null; };
+/** TB boleh dalam cm (160) atau meter (1,6). Nilai kosong atau 0 dianggap belum diisi. */
+export const bmiOf = (tb, bb) => { const t = n0(tb); const w = n0(bb); const h = t > 3 ? t / 100 : t; return h && w ? w / (h * h) : null; };
 export const bmiTone = v => (v === null ? undefined : v >= 30 ? 'red' : v >= 25 ? 'amber' : 'green');
 export function buildBMI(data, y, m, emps = []) {
   const P = peopleOf(data, M5.bmi, BMI_ID, y, m);
-  const rows = P.rows.map(r => ({ ...r, ...idsOf(r, emps), Status: statusKontrol(r, 'W12', 'W34'), bmi0: n0(r.BMIAwal), bmi1: bmiOf(r['W12 TB'], r['W12 BB']), bmi2: bmiOf(r['W34 TB'], r['W34 BB']) }));
+  const pos = v => { const x = n0(v); return x > 0 ? x : null; };
+  const rows = P.rows.map(r => {
+    // BMI awal: nilai dari Excel bila ada (sama dengan laporan), kalau tidak dihitung dari TB dan BB awal. Kosong tidak lagi dibaca sebagai 0.
+    const bmi0 = pos(r.BMIAwal) ?? bmiOf(r.TBAwal, r.BBAwal);
+    const bmi1 = bmiOf(r['W12 TB'], r['W12 BB']); const bmi2 = bmiOf(r['W34 TB'], r['W34 BB']);
+    const last = bmi2 ?? bmi1;
+    // Reduction = (BMI terakhir - BMI awal) / BMI awal. Positif berarti BMI naik, negatif berarti turun.
+    return { ...r, ...idsOf(r, emps), Status: statusKontrol(r, 'W12', 'W34'), bmi0, bmi1, bmi2, reduction: bmi0 && last ? (last - bmi0) / bmi0 : null };
+  });
   const p1 = rows.filter(r => r.bmi1 !== null).length; const p2 = rows.filter(r => r.bmi2 !== null).length;
   return { rows, stored: P.stored, roster: P.roster, only: P.only, carried: P.carried, from: P.from, n: rows.length, p1, p2, a1: ach(p1, rows.length), a2: ach(p2, rows.length), mtd: ach(p1 + p2, rows.length * 2) };
 }
@@ -176,17 +185,61 @@ export function parseKk(XLSX, wb) {
   });
   return rows;
 }
-/** BMI: hanya kolom kontrol periode (tanpa data MCU dan status gizi); nilai BMI dihitung ulang dari TB dan BB. */
+/** BMI: kolom dibaca dari judul header (format laporan: No, NRP, Nama, Umur, Jabatan, Perusahaan, TB, BB, BMI, LP, lalu W1&2 dan W3&4).
+ *  Bila header tidak dikenali, dipakai posisi kolom lama. Nilai BMI selalu dihitung ulang dari TB dan BB. */
 export function parseBmi(XLSX, wb) {
   const name = wb.SheetNames.find(s => /^bmi$/i.test(s.trim())) || wb.SheetNames[wb.SheetNames.length - 1];
+  const all = sheetRows(XLSX, wb.Sheets[name]);
+  const nv = v => { const x = n0(v); return x ? x : ''; };
+  const colN = k => XLSX.utils.decode_col(k);
+  const lab = v => clean(v);
+  const hi = all.findIndex(r => Object.values(r).some(v => /^nrp$/i.test(lab(v))) && Object.values(r).some(v => /^nama/i.test(lab(v))));
+  let si = -1;
+  if (hi >= 0) for (let i = hi; i < Math.min(all.length, hi + 4); i += 1) { if (Object.values(all[i]).filter(v => /tgl.*kontrol|tanggal.*kontrol/i.test(lab(v))).length >= 1) { si = i; break; } }
   const rows = [];
-  sheetRows(XLSX, wb.Sheets[name]).forEach(r => {
-    if (typeof r.B !== 'number' || !clean(r.E)) return;
-    rows.push({
-      No: r.B, NRP: clean(r.C), Nama: clean(r.E).toUpperCase(), Jabatan: clean(r.G), Perusahaan: clean(r.H),
-      'W12 Tanggal': toIso(r.N), 'W12 Tempat': clean(r.O), 'W12 TB': n0(r.P) ?? '', 'W12 BB': n0(r.Q) ?? '',
-      'W34 Tanggal': toIso(r.S), 'W34 Tempat': clean(r.T), 'W34 TB': n0(r.U) ?? '', 'W34 BB': n0(r.V) ?? '', Status: clean(r.X)
+  if (hi < 0 || si < 0) {
+    all.forEach(r => {
+      if (typeof r.B !== 'number' || !clean(r.E)) return;
+      rows.push({
+        No: r.B, NRP: clean(r.C), Nama: clean(r.E).toUpperCase(), Jabatan: clean(r.G), Perusahaan: clean(r.H),
+        'W12 Tanggal': toIso(r.N), 'W12 Tempat': clean(r.O), 'W12 TB': n0(r.P) ?? '', 'W12 BB': n0(r.Q) ?? '',
+        'W34 Tanggal': toIso(r.S), 'W34 Tempat': clean(r.T), 'W34 TB': n0(r.U) ?? '', 'W34 BB': n0(r.V) ?? '', Status: clean(r.X)
+      });
     });
+    return rows;
+  }
+  const H = all[hi]; const S = all[si];
+  const tk = Object.keys(S).filter(k => /tgl.*kontrol|tanggal.*kontrol/i.test(lab(S[k]))).sort((a, b) => colN(a) - colN(b));
+  const HS = all.slice(hi, si + 1); // judul Reduction dan Status bisa berada di baris kedua header (sel gabungan)
+  const endKeys = HS.flatMap(r => Object.keys(r).filter(k => colN(k) >= colN(tk[0]) && /reduc|reduksi|^status/i.test(lab(r[k]))).map(colN));
+  const endAll = endKeys.length ? Math.min(...endKeys) : Infinity;
+  const ranges = [[colN(tk[0]), tk[1] ? colN(tk[1]) - 1 : endAll - 1]];
+  if (tk[1]) ranges.push([colN(tk[1]), endAll - 1]);
+  const idKeys = Object.keys(H).filter(k => colN(k) < colN(tk[0])).sort((a, b) => colN(a) - colN(b));
+  const idc = re => idKeys.find(k => re.test(lab(H[k])));
+  const C = { no: idc(/^no\.?$/i), nrp: idc(/^nrp$/i), nama: idc(/^nama/i), umur: idc(/^(umur|usia)/i), jab: idc(/^jabatan/i), per: idc(/^perusahaan/i), tb: idc(/^tb/i), bb: idc(/^bb/i), bmi: idc(/^bmi/i), lp: idc(/^lp/i) };
+  const statusK = HS.map(r => Object.keys(r).find(k => colN(k) >= colN(tk[0]) && /^status/i.test(lab(r[k])))).find(Boolean);
+  const per = ranges.map(([a, b]) => {
+    const ks = Object.keys(S).filter(k => colN(k) >= a && colN(k) <= b).sort((x, y) => colN(x) - colN(y));
+    const f = re => ks.find(k => re.test(lab(S[k])));
+    const tb = f(/^tb/i); const bb = f(/^bb/i); const bmi = f(/^bmi/i);
+    // Kolom tanpa judul di antara BB dan BMI dianggap LP periode tersebut.
+    const lp = f(/^lp/i) || (bb && bmi ? ks.find(k => colN(k) > colN(bb) && colN(k) < colN(bmi)) : undefined);
+    return { tgl: ks[0], tempat: f(/tempat|lokasi/i), tb, bb, lp };
+  });
+  const g = (r, k) => (k ? r[k] : null);
+  all.slice(si + 1).forEach(r => {
+    const nama = clean(g(r, C.nama));
+    if (!nama || (C.no && typeof r[C.no] !== 'number')) return;
+    const row = {
+      No: C.no ? r[C.no] : rows.length + 1, NRP: clean(g(r, C.nrp)), Nama: nama.toUpperCase(), Umur: nv(g(r, C.umur)), Jabatan: clean(g(r, C.jab)), Perusahaan: clean(g(r, C.per)),
+      TBAwal: nv(g(r, C.tb)), BBAwal: nv(g(r, C.bb)), BMIAwal: nv(g(r, C.bmi)), LPAwal: nv(g(r, C.lp)), Status: clean(g(r, statusK))
+    };
+    [['W12', per[0]], ['W34', per[1]]].forEach(([pre, q]) => {
+      row[`${pre} Tanggal`] = q ? toIso(g(r, q.tgl)) : ''; row[`${pre} Tempat`] = q ? clean(g(r, q.tempat)) : '';
+      row[`${pre} TB`] = q ? nv(g(r, q.tb)) : ''; row[`${pre} BB`] = q ? nv(g(r, q.bb)) : ''; row[`${pre} LP`] = q ? nv(g(r, q.lp)) : '';
+    });
+    rows.push(row);
   });
   return rows;
 }

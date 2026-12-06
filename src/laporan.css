@@ -27,3 +27,15 @@
 .lap .keg-foto button { position:absolute; top:4px; right:4px; width:22px; height:22px; border-radius:50%; border:0; background:rgba(0,0,0,.6); color:#fff; font-size:14px; line-height:1; cursor:pointer; }
 .lap .keg-ph { display:grid; place-items:center; width:150px; height:100px; border:1px dashed var(--line); border-radius:8px; color:var(--muted); font-size:.6875rem; }
 .lap .keg-act { display:flex; gap:8px; flex-wrap:wrap; }
+
+/* Tabel Kontrol BMI: susunan kolom mengikuti laporan Excel (header bertingkat, sel BMI dan Reduction berwarna) */
+.lap .bmi-table { width:max-content; min-width:100%; border-collapse:collapse; font-size:.6875rem; }
+.lap .bmi-table thead { position:sticky; top:0; z-index:2; }
+.lap .bmi-table th { position:static; background:#1f3864; color:#fff; text-align:center; vertical-align:middle; padding:6px 8px; border:1px solid rgba(255,255,255,.28); font-size:.625rem; font-weight:700; letter-spacing:.2px; text-transform:uppercase; white-space:nowrap; }
+.lap .bmi-table td { padding:6px 8px; text-align:center; vertical-align:middle; white-space:nowrap; border:1px solid var(--line-soft); }
+.lap .bmi-table td.bmi-l { text-align:left; }
+.lap .bmi-table td[data-tone] { font-weight:700; }
+.lap .bmi-table td[data-tone='red'] { background:#e53935; color:#fff; }
+.lap .bmi-table td[data-tone='amber'] { background:#fbc02d; color:#3b2f00; }
+.lap .bmi-table td[data-tone='green'] { background:#43d15a; color:#06280f; }
+.lap .bmi-table td[data-tone='blue'] { background:#dbeafe; color:#1e40af; }

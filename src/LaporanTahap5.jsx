@@ -6,7 +6,7 @@ import { BUCKET } from './she4.js';
 import { BULAN, fd } from './laporan.js';
 import { FormModal, deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
 import { uploadFotos, useFotoUrls } from './LaporanTahap4.jsx';
-import { M5, STATUS_PICA, bmiTone, buildBMI, buildKK, buildKkp, buildOrg, orgIdx, buildPenyakit, buildPica, buildStruktur, join, list, parseBmi, parseKk, parseMom, pctN, personKey, KK_ID, BMI_ID } from './she5.js';
+import { M5, STATUS_PICA, bmiOf, bmiTone, buildBMI, buildKK, buildKkp, buildOrg, orgIdx, buildPenyakit, buildPica, buildStruktur, join, list, parseBmi, parseKk, parseMom, pctN, personKey, KK_ID, BMI_ID } from './she5.js';
 import { toIso } from './smkp.js';
 
 const SB = { Open: 'amber', Continue: 'blue', Closed: 'green', Belum: 'gray' };
@@ -342,8 +342,11 @@ async function importer({ file, parse, label, A, module, year, month, run }) {
 function usePeopleOps({ module, idKeys, A, year, month, run }) {
   const base = year * 10000 + (month + 1) * 100;
   const save = (f, row) => run(async () => {
-    const ident = Object.fromEntries(idKeys.map(k => [k, String(f[k] ?? '').trim()])); ident.Nama = ident.Nama.toUpperCase(); if ('BMIAwal' in ident) ident.BMIAwal = ident.BMIAwal === '' ? '' : Number(String(ident.BMIAwal).replace(',', '.'));
-    const meas = Object.fromEntries(Object.entries(f).filter(([k]) => !idKeys.includes(k)).map(([k, v]) => [k, /( TB| BB)$/.test(k) && v !== '' ? Number(String(v).replace(',', '.')) : v]));
+    const ident = Object.fromEntries(idKeys.map(k => [k, String(f[k] ?? '').trim()])); ident.Nama = ident.Nama.toUpperCase();
+    ['Umur', 'TBAwal', 'BBAwal', 'BMIAwal', 'LPAwal'].forEach(k => { if (k in ident) ident[k] = ident[k] === '' ? '' : Number(String(ident[k]).replace(',', '.')); });
+    // BMI awal otomatis dari TB dan BB awal (1 desimal, seperti di Excel) bila keduanya diisi.
+    if ('TBAwal' in ident) { const b0 = bmiOf(ident.TBAwal, ident.BBAwal); if (b0 !== null) ident.BMIAwal = Math.round(b0 * 10) / 10; }
+    const meas = Object.fromEntries(Object.entries(f).filter(([k]) => !idKeys.includes(k)).map(([k, v]) => [k, /( TB| BB| LP)$/.test(k) && v !== '' ? Number(String(v).replace(',', '.')) : v]));
     const persist = () => (A.carried ? saveMany(module, A.roster.map(r => ({ row_index: r.row_index, data: { Roster: 1, ...Object.fromEntries(idKeys.map(k => [k, r[k] ?? ''])) } }))) : null);
     await persist();
     let pid = row?.pid;
@@ -389,9 +392,10 @@ const kkFields = [
   { key: 'P2 Catatan', label: 'P2: catatan pengobatan', type: 'textarea', wide: true }, { key: 'P2 Obat', label: 'P2: konsumsi obat' }
 ];
 const bmiFields = [
-  { key: 'Nama', label: 'Nama karyawan', required: true }, { key: 'NRP', label: 'NRP' }, { key: 'Jabatan', label: 'Jabatan' }, { key: 'Perusahaan', label: 'Perusahaan' }, { key: 'BMIAwal', label: 'BMI awal', type: 'number' },
-  { key: 'W12 Tanggal', label: 'W1&2: tanggal kontrol', type: 'date' }, { key: 'W12 Tempat', label: 'W1&2: tempat' }, { key: 'W12 TB', label: 'W1&2: TB (m)', type: 'number' }, { key: 'W12 BB', label: 'W1&2: BB (kg)', type: 'number' },
-  { key: 'W34 Tanggal', label: 'W3&4: tanggal kontrol', type: 'date' }, { key: 'W34 Tempat', label: 'W3&4: tempat' }, { key: 'W34 TB', label: 'W3&4: TB (m)', type: 'number' }, { key: 'W34 BB', label: 'W3&4: BB (kg)', type: 'number' }
+  { key: 'Nama', label: 'Nama karyawan', required: true }, { key: 'NRP', label: 'NRP' }, { key: 'Umur', label: 'Umur', type: 'number' }, { key: 'Jabatan', label: 'Jabatan' }, { key: 'Perusahaan', label: 'Perusahaan' },
+  { key: 'TBAwal', label: 'TB awal (cm)', type: 'number' }, { key: 'BBAwal', label: 'BB awal (kg)', type: 'number' }, { key: 'LPAwal', label: 'LP awal (cm)', type: 'number' }, { key: 'BMIAwal', label: 'BMI awal (otomatis bila TB dan BB awal diisi)', type: 'number' },
+  { key: 'W12 Tanggal', label: 'W1&2: tgl kontrol', type: 'date' }, { key: 'W12 Tempat', label: 'W1&2: tempat' }, { key: 'W12 TB', label: 'W1&2: TB (cm)', type: 'number' }, { key: 'W12 BB', label: 'W1&2: BB (kg)', type: 'number' }, { key: 'W12 LP', label: 'W1&2: LP (cm)', type: 'number' },
+  { key: 'W34 Tanggal', label: 'W3&4: tgl kontrol', type: 'date' }, { key: 'W34 Tempat', label: 'W3&4: tempat' }, { key: 'W34 TB', label: 'W3&4: TB (cm)', type: 'number' }, { key: 'W34 BB', label: 'W3&4: BB (kg)', type: 'number' }, { key: 'W34 LP', label: 'W3&4: LP (cm)', type: 'number' }
 ];
 
 export function KkTab({ emps, data, year, month, canWrite, onRefresh, onNotice }) {
@@ -419,16 +423,36 @@ export function BmiTab({ emps, data, year, month, canWrite, onRefresh, onNotice 
   const [modal, setModal] = useState(null);
   const ops = usePeopleOps({ module: M5.bmi, idKeys: BMI_ID, A, year, month, run });
   const onFile = f => importer({ file: f, parse: parseBmi, label: 'BMI', A, module: M5.bmi, year, month, run }).catch(e => onNotice?.(`Impor gagal: ${e.message}`));
-  const b = v => (v === null ? '—' : <span className="badge" data-tone={bmiTone(v)}>{v.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>);
+  const nm = v => { const x = Number(String(v ?? '').replace(',', '.')); return x > 0 ? x.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '—'; };
+  // Sel BMI diwarnai seperti di Excel: merah untuk BMI 30 ke atas, kuning untuk 25 sampai 29,9, tanpa warna bila di bawah 25.
+  const bc = (v, d) => <td key={`b${d}`} data-tone={v !== null && bmiTone(v) !== 'green' ? bmiTone(v) : undefined}>{v === null ? '—' : v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d })}</td>;
+  const pr = (x, k) => [<td key="a">{dt(x[`${k} Tanggal`])}</td>, <td key="b">{x[`${k} Tempat`] || '—'}</td>, <td key="c">{nm(x[`${k} TB`])}</td>, <td key="d">{nm(x[`${k} BB`])}</td>, <td key="e">{nm(x[`${k} LP`])}</td>, bc(k === 'W12' ? x.bmi1 : x.bmi2, 2)];
+  const idHead = ['No', 'NRP', 'Nama Karyawan', 'Umur', 'Jabatan', 'Perusahaan', 'TB (cm)', 'BB (Kg)', 'BMI', 'LP'];
+  const subHead = ['Tgl Kontrol', 'Tempat', 'TB', 'BB', 'LP', 'BMI'];
   return (
     <section className="panel tr-panel">
       <ImportBar onFile={onFile} canWrite={canWrite} onAdd={() => setModal({})}><h3 className="lap-title" style={{ margin: 0 }}>Monitoring Kontrol BMI • {BULAN[month]} {year}</h3></ImportBar>
-      <div className="lap-note" style={{ margin: '10px 0' }}>Data kesehatan karyawan: hanya untuk yang berwenang. BMI dihitung dari BB dibagi TB kuadrat (merah ≥ 30, kuning 25 sampai 29,9). Status otomatis: Periode 1 bila tanggal dan tempat W1&2 terisi, Periode 2 bila hanya W3&4 terisi, Rutin bila keduanya terisi. Orang yang ditambahkan muncul setiap bulan sampai dihapus. {busy}</div>
+      <div className="lap-note" style={{ margin: '10px 0' }}>Data kesehatan karyawan: hanya untuk yang berwenang. BMI dihitung dari BB dibagi TB kuadrat (merah ≥ 30, kuning 25 sampai 29,9). Reduction = (BMI terakhir − BMI awal) ÷ BMI awal; merah bila BMI naik, hijau bila turun. Status otomatis: Periode 1 bila tanggal dan tempat W1&2 terisi, Periode 2 bila hanya W3&4 terisi, Rutin bila keduanya terisi. Orang yang ditambahkan muncul setiap bulan sampai dihapus. {busy}</div>
       <PromoteBar A={A} canWrite={canWrite} onPromote={ops.promote} />
       {A.carried && A.from && <div className="lap-note" style={{ margin: '10px 0' }}>Nama diteruskan dari {BULAN[A.from.m]} {A.from.y}. Isi hasil kontrol lewat tombol Ubah; daftar tetap tersimpan begitu Anda mengubah atau menambah orang.</div>}
-      <Tbl head={['No', 'AMODI', 'NRP', 'Nama karyawan', 'Jabatan', 'BMI Awal', 'W1&2: tgl kontrol', 'W1&2: tempat', 'TB (m)', 'BB', 'BMI', 'W3&4: tgl kontrol', 'Tempat', 'TB (m)', 'BB', 'BMI', 'Status', ...(canWrite ? [''] : [])]}
-        rows={A.rows.map(x => [x.No, x.Amodi || '—', x.Nrp || '—', x.Nama, x.Jabatan, b(x.bmi0), dt(x['W12 Tanggal']), x['W12 Tempat'] || '—', x['W12 TB'] || '—', x['W12 BB'] || '—', b(x.bmi1), dt(x['W34 Tanggal']), x['W34 Tempat'] || '—', x['W34 TB'] || '—', x['W34 BB'] || '—', b(x.bmi2), <span key="s" className="badge" data-tone={stTone(x.Status)}>{x.Status || '—'}</span>, ...(canWrite ? [<RowBtns key="a" onEdit={() => setModal({ row: x })} onDel={() => ops.del(x)} />] : [])])}
-        empty={canWrite ? 'Belum ada orang. Klik "+ Tambah orang" atau "Impor dari Excel".' : 'Belum ada data BMI.'} />
+      <div className="tr-scroll"><table className="ttable bmi-table">
+        <thead>
+          <tr>{idHead.map(h => <th key={h} rowSpan={3}>{h}</th>)}<th colSpan={14}>PERIODE {BULAN[month].toUpperCase()} {year}</th>{canWrite && <th rowSpan={3} />}</tr>
+          <tr><th colSpan={6}>W 1 &amp; 2</th><th colSpan={6}>W 3 &amp; 4</th><th rowSpan={2}>Reduction</th><th rowSpan={2}>Status</th></tr>
+          <tr>{[...subHead, ...subHead].map((h, i) => <th key={i}>{h}</th>)}</tr>
+        </thead>
+        <tbody>{A.rows.map(x => (
+          <tr key={x.No}>
+            <td>{x.No}</td><td>{x.Nrp || '—'}</td><td className="bmi-l">{x.Nama}</td><td>{nm(x.Umur)}</td><td className="bmi-l">{x.Jabatan || '—'}</td><td className="bmi-l">{x.Perusahaan || '—'}</td>
+            <td>{nm(x.TBAwal)}</td><td>{nm(x.BBAwal)}</td>{bc(x.bmi0, 1)}<td>{nm(x.LPAwal)}</td>
+            {pr(x, 'W12')}{pr(x, 'W34')}
+            <td data-tone={x.reduction === null ? undefined : x.reduction > 0 ? 'red' : 'green'}>{x.reduction === null ? '—' : pctN(x.reduction)}</td>
+            <td data-tone={stTone(x.Status) === 'gray' ? undefined : stTone(x.Status)}>{x.Status ? x.Status.toUpperCase() : '—'}</td>
+            {canWrite && <td><RowBtns onEdit={() => setModal({ row: x })} onDel={() => ops.del(x)} /></td>}
+          </tr>))}
+        </tbody></table>
+        {!A.rows.length && <div className="no-results">{canWrite ? 'Belum ada orang. Klik "+ Tambah orang" atau "Impor dari Excel".' : 'Belum ada data BMI.'}</div>}
+      </div>
       {A.n > 0 && <Ringkas A={A} label="Jumlah karyawan kontrol BMI" />}
       {modal && <FormModal eyebrow={`BMI ${BULAN[month].toUpperCase()} ${year}`} title={modal.row ? `Ubah ${modal.row.Nama}` : 'Tambah orang'} fields={bmiFields} init={initOf(bmiFields, modal.row, ['W12 Tanggal', 'W34 Tanggal'])}
         onClose={() => setModal(null)} onSave={async f => { if (await ops.save(f, modal.row)) setModal(null); }} onDelete={modal.row ? () => { const r = modal.row; setModal(null); ops.del(r); } : undefined} />}

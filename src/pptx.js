@@ -311,8 +311,12 @@ export function buildDeck(PptxGenJS, ctx) {
   }
   if (bmi && bmi.n) {
     const b = v => (v === null ? '' : { t: v.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }), tone: bmiTone(v) });
-    tableSlides(pptx, 'SHE KESEHATAN', `Monitoring Kontrol BMI • ${bulanLabel}`, ['NO', 'AMODI', 'NRP', 'NAMA KARYAWAN', 'JABATAN', 'BMI AWAL', 'W1&2 TGL KONTROL', 'W1&2 TEMPAT', 'TB (M)', 'BB', 'BMI', 'W3&4 TGL KONTROL', 'TEMPAT', 'TB (M)', 'BB', 'BMI', 'STATUS'],
-      bmi.rows.map(x => [x.No, x.Amodi || '', x.Nrp || '', x.Nama, x.Jabatan, b(x.bmi0), dtx(x['W12 Tanggal']), x['W12 Tempat'] || '', x['W12 TB'] || '', x['W12 BB'] || '', b(x.bmi1), dtx(x['W34 Tanggal']), x['W34 Tempat'] || '', x['W34 TB'] || '', x['W34 BB'] || '', b(x.bmi2), x.Status || '']));
+    const nmx = v => { const x = Number(String(v ?? '').replace(',', '.')); return x > 0 ? x.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : ''; };
+    const bx = (v, d) => (v === null ? '' : { t: v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }), tone: bmiTone(v) === 'green' ? undefined : bmiTone(v) });
+    const per = (x, k, bm) => [dtx(x[`${k} Tanggal`]), x[`${k} Tempat`] || '', nmx(x[`${k} TB`]), nmx(x[`${k} BB`]), nmx(x[`${k} LP`]), bx(bm, 2)];
+    tableSlides(pptx, 'SHE KESEHATAN', `Monitoring Kontrol BMI • ${bulanLabel}`, ['No', 'NRP', 'NAMA KARYAWAN', 'UMUR', 'JABATAN', 'PERUSAHAAN', 'TB (CM)', 'BB (KG)', 'BMI', 'LP', 'W1&2 TGL KONTROL', 'TEMPAT', 'TB', 'BB', 'LP', 'BMI', 'W3&4 TGL KONTROL', 'TEMPAT', 'TB', 'BB', 'LP', 'BMI', 'REDUCTION', 'STATUS'],
+      bmi.rows.map(x => [x.No, x.Nrp || '', x.Nama, nmx(x.Umur), x.Jabatan, x.Perusahaan || '', nmx(x.TBAwal), nmx(x.BBAwal), bx(x.bmi0, 1), nmx(x.LPAwal), ...per(x, 'W12', x.bmi1), ...per(x, 'W34', x.bmi2),
+        x.reduction === null ? '' : { t: pctN(x.reduction), tone: x.reduction > 0 ? 'red' : 'green' }, x.Status ? { t: x.Status.toUpperCase(), tone: x.Status === 'Rutin' ? 'green' : undefined } : '']), { fs: 6 });
     tableSlides(pptx, 'SHE KESEHATAN', 'Monitoring Kontrol BMI • Ringkasan', RINGKAS_HEAD, ringkasKe('BMI', bmi), { fs: 12, rowH: 0.5 });
   }
   inspeksiSlide(pptx, insp || [], year, month);
