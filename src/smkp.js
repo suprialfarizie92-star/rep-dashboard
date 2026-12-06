@@ -31,8 +31,28 @@ export function toIso(v) {
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
   }
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
-  const m = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+  const t = String(v).trim();
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  return teksTanggal(t);
+}
+
+// Tanggal yang tersimpan sebagai teks di Excel: 4/11/2026, 17-11-2026, 4.11.26, 15-Nov-26, 4 November 2026 (hari lebih dulu, format Indonesia).
+const BLN = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+function teksTanggal(t) {
+  let d; let mo; let y;
+  let m = t.match(/^(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2}|\d{4})(?:\D.*)?$/);
+  if (m) { d = Number(m[1]); mo = Number(m[2]); y = m[3]; if (mo > 12 && d <= 12) [d, mo] = [mo, d]; }
+  else {
+    m = t.match(/^(\d{1,2})[\s/\-.,]*([A-Za-z]{3,})\.?[\s/\-.,]*(\d{2}|\d{4})(?:\D.*)?$/);
+    if (!m) return '';
+    d = Number(m[1]); mo = BLN[m[2].slice(0, 3).toLowerCase()]; y = m[3];
+  }
+  const yy = y.length === 2 ? 2000 + Number(y) : Number(y);
+  if (!mo || mo > 12 || d < 1 || d > 31 || yy < 1990 || yy > 2100) return '';
+  const chk = new Date(Date.UTC(yy, mo - 1, d));
+  if (chk.getUTCMonth() !== mo - 1) return '';
+  return `${yy}-${pad(mo)}-${pad(d)}`;
 }
 
 const rowsOf = (XLSX, ws) => XLSX.utils.sheet_to_json(ws, { header: 'A', defval: null, raw: true, blankrows: false });

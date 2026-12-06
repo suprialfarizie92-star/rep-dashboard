@@ -181,8 +181,8 @@ export function parseKk(XLSX, wb) {
     if (typeof r.B !== 'number' || !clean(r.E)) return;
     rows.push({
       No: r.B, NRP: clean(r.C), NRPSAP: clean(r.D), Nama: clean(r.E).toUpperCase(), Usia: n0(r.F) ?? '', Jabatan: clean(r.G), Perusahaan: clean(r.H),
-      'P1 Tanggal': toIso(r.K), 'P1 Tempat': clean(r.L), 'P1 Hasil': clean(r.M), 'P1 Catatan': clean(r.N), 'P1 Obat': clean(r.O),
-      'P2 Tanggal': toIso(r.P), 'P2 Tempat': clean(r.Q), 'P2 Hasil': clean(r.R), 'P2 Catatan': clean(r.S), 'P2 Obat': clean(r.T), Status: clean(r.U)
+      'P1 Tanggal': toIso(r.K) || clean(r.K), 'P1 Tempat': clean(r.L), 'P1 Hasil': clean(r.M), 'P1 Catatan': clean(r.N), 'P1 Obat': clean(r.O),
+      'P2 Tanggal': toIso(r.P) || clean(r.P), 'P2 Tempat': clean(r.Q), 'P2 Hasil': clean(r.R), 'P2 Catatan': clean(r.S), 'P2 Obat': clean(r.T), Status: clean(r.U)
     });
   });
   return rows;
@@ -204,8 +204,8 @@ export function parseBmi(XLSX, wb) {
       if (typeof r.B !== 'number' || !clean(r.E)) return;
       rows.push({
         No: r.B, NRP: clean(r.C), Nama: clean(r.E).toUpperCase(), Jabatan: clean(r.G), Perusahaan: clean(r.H),
-        'W12 Tanggal': toIso(r.N), 'W12 Tempat': clean(r.O), 'W12 TB': n0(r.P) ?? '', 'W12 BB': n0(r.Q) ?? '',
-        'W34 Tanggal': toIso(r.S), 'W34 Tempat': clean(r.T), 'W34 TB': n0(r.U) ?? '', 'W34 BB': n0(r.V) ?? '', Status: clean(r.X)
+        'W12 Tanggal': toIso(r.N) || clean(r.N), 'W12 Tempat': clean(r.O), 'W12 TB': n0(r.P) ?? '', 'W12 BB': n0(r.Q) ?? '',
+        'W34 Tanggal': toIso(r.S) || clean(r.S), 'W34 Tempat': clean(r.T), 'W34 TB': n0(r.U) ?? '', 'W34 BB': n0(r.V) ?? '', Status: clean(r.X)
       });
     });
     return rows;
@@ -238,7 +238,7 @@ export function parseBmi(XLSX, wb) {
       TBAwal: nv(g(r, C.tb)), BBAwal: nv(g(r, C.bb)), BMIAwal: nv(g(r, C.bmi)), LPAwal: nv(g(r, C.lp)), Status: clean(g(r, statusK))
     };
     [['W12', per[0]], ['W34', per[1]]].forEach(([pre, q]) => {
-      row[`${pre} Tanggal`] = q ? toIso(g(r, q.tgl)) : ''; row[`${pre} Tempat`] = q ? clean(g(r, q.tempat)) : '';
+      row[`${pre} Tanggal`] = q ? (toIso(g(r, q.tgl)) || clean(g(r, q.tgl))) : ''; row[`${pre} Tempat`] = q ? clean(g(r, q.tempat)) : '';
       row[`${pre} TB`] = q ? nv(g(r, q.tb)) : ''; row[`${pre} BB`] = q ? nv(g(r, q.bb)) : ''; row[`${pre} LP`] = q ? nv(g(r, q.lp)) : '';
     });
     rows.push(row);
