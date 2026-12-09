@@ -549,7 +549,17 @@ const alignOf = (col) => {
   
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const base = preset ? rows.filter(row => preset.test(row.data || {})) : rows;
+    let base = preset ? rows.filter(row => preset.test(row.data || {})) : rows;
+
+    // Data Karyawan: yang sudah resign (Tanggal Resign atau Jenis Resign terisi) otomatis di baris paling bawah.
+    // Urutan aslinya di dalam tiap kelompok tidak berubah.
+    if (module === 'Data_Karyawan') {
+      const kosong = v => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '-' || String(v).trim() === '—';
+      const sudahResign = row => Object.entries(row.data || {}).some(([k, v]) => /^(tanggal resign|jenis resign)$/i.test(k.trim()) && !kosong(v));
+      const aktif = []; const resign = [];
+      base.forEach(row => (sudahResign(row) ? resign : aktif).push(row));
+      base = resign.length ? [...aktif, ...resign] : base;
+    }
 
     if (!q) return base;
 
@@ -558,7 +568,7 @@ const alignOf = (col) => {
         `${key} ${displayValue(value, key)}`.toLowerCase().includes(q)
       )
     );
-  }, [rows, query, preset]);
+  }, [rows, query, preset, module]);
 
   // Tanpa paginasi: semua baris ditampilkan, tabel menggulir otomatis
   const totalPages = 1;
@@ -872,7 +882,7 @@ const exportAllData = async (selectedModules = []) => {
 
     XLSX.writeFile(
       workbook,
-      `REP_Data_Terpilih_${new Date().toISOString().slice(0, 10)}.xlsx`
+      `REP_Data_Terpilih_${dateIso(new Date(Date.now() - 12 * 3600 * 1000))}.xlsx`
     );
 
     setNotice('Data terpilih berhasil diunduh.');
