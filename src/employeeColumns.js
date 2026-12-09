@@ -12,6 +12,7 @@ const SPEC = [
   { label: 'District', keys: ['District'] },
   { label: 'Company', keys: ['Perusahaan', 'Company'] },
   { label: 'Jabatan', keys: ['Jabatan'] },
+  { label: 'Departemen', keys: ['Departemen', 'Department'] },
   { label: 'Tanggal Masuk', keys: ['Tanggal Masuk'] },
   { label: 'Masa Kerja', keys: ['Masa Kerja'], virtual: '#masa' },
   { label: 'Tempat Lahir', keys: ['Tempat Lahir'] },
@@ -29,9 +30,9 @@ const SPEC = [
   { label: 'Istri/Keluarga', keys: ['Istri/Keluarga', 'Istri'] },
   { label: 'Alamat Domisili', keys: ['Alamat Domisili', 'Domisili'] },
   { label: 'Ring', keys: ['Ring'] },
-  { label: 'HP Istri', keys: ['HP Istri'] },
+  { label: 'Contact Darurat', keys: ['HP Istri', 'Contact Darurat', 'Kontak Darurat'] },
   { label: 'NIK', keys: ['NIK'] },
-  { label: 'Contact Person', keys: ['Contact Person', 'Kontak Darurat', 'CP'] },
+  { label: 'Contact Person', keys: ['Contact Person', 'CP'] },
   { label: 'NPWP', keys: ['NPWP'] },
   { label: 'BPJS Ketenagakerjaan', keys: ['BPJS Ketenagakerjaan', 'BPJS TK'] },
   { label: 'BPJS Kesehatan', keys: ['BPJS Kesehatan', 'BPJS Kes'] },
@@ -53,7 +54,6 @@ const SPEC = [
   { label: 'HighRisk', keys: ['HighRisk', 'High Risk'] },
   { label: 'PowerTools', keys: ['PowerTools', 'Power Tools'] },
   // Kolom lanjutan
-  { label: 'Departemen', keys: ['Departemen', 'Department'] },
   { label: 'Awal Kontrak', keys: ['Awal Kontrak'] },
   { label: 'Akhir Kontrak', keys: ['Akhir Kontrak'] },
   { label: 'Foto', keys: ['Foto'] }
@@ -78,7 +78,9 @@ export function arrangeEmployee(dataColumns) {
   SPEC.forEach(place);
   const tailCols = TAIL.map(t => ({ t, col: find(t.keys) })).filter(x => x.col);
   tailCols.forEach(x => used.add(x.col));
-  dataColumns.filter(c => !used.has(c)).forEach(c => out.push(c));
+  // Kolom CP disembunyikan bila kolom Contact Person sudah ada (isinya sama).
+  const hasCP = dataColumns.some(c => N(c) === 'contact person');
+  dataColumns.filter(c => !used.has(c) && !(hasCP && N(c) === 'cp')).forEach(c => out.push(c));
   tailCols.forEach(x => { labels[x.col] = x.t.label; out.push(x.col); });
   Object.defineProperty(out, 'labels', { value: labels });
   return out;
