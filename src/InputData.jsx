@@ -171,6 +171,7 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       const amodi = String(out.AMODI || '').trim();
       if (!amodi || !String(out.Nama || '').trim() || !String(out.Jabatan || '').trim()) throw new Error('AMODI, nama, dan jabatan wajib diisi.');
       if (!editing && rows.some(r => String(r.data?.AMODI || '').trim().toLowerCase() === amodi.toLowerCase())) throw new Error('AMODI sudah dipakai karyawan lain.');
+      if (out['Tanggal Resign'] && !String(editing?.data?.['Tanggal Resign'] ?? '').trim() && !window.confirm('Tanggal resign diisi. Karyawan ini akan dianggap sudah resign, tidak tampil lagi di tabel Data Karyawan, dan dicatat di Turnover.\n\nSimpan?')) { setBusy(false); return; }
       const pub = out; // semua isian disimpan di app_data
       let rowIndex = editing?.row_index;
       if (editing) {

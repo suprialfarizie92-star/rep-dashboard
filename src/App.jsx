@@ -551,14 +551,12 @@ const alignOf = (col) => {
     const q = query.trim().toLowerCase();
     let base = preset ? rows.filter(row => preset.test(row.data || {})) : rows;
 
-    // Data Karyawan: yang sudah resign (Tanggal Resign atau Jenis Resign terisi) otomatis di baris paling bawah.
-    // Urutan aslinya di dalam tiap kelompok tidak berubah.
+    // Data Karyawan: karyawan yang sudah resign (kolom Tanggal/Jenis Resign terisi) tidak ditampilkan di tabel ini.
+    // Datanya tetap ada di database, di Turnover, dan di unduhan/backup Excel.
     if (module === 'Data_Karyawan') {
       const kosong = v => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '-' || String(v).trim() === '—';
-      const sudahResign = row => Object.entries(row.data || {}).some(([k, v]) => /^(tanggal resign|jenis resign)$/i.test(k.trim()) && !kosong(v));
-      const aktif = []; const resign = [];
-      base.forEach(row => (sudahResign(row) ? resign : aktif).push(row));
-      base = resign.length ? [...aktif, ...resign] : base;
+      const sudahResign = row => Object.entries(row.data || {}).some(([k, v]) => /(resign|tanggal keluar|tgl keluar)/i.test(String(k)) && !/keterangan|ket\.?$/i.test(String(k)) && !kosong(v));
+      base = base.filter(row => !sudahResign(row));
     }
 
     if (!q) return base;
@@ -755,6 +753,11 @@ function RecordModal({ module, row, columns, canEditPrivate, onClose, onSave, bu
   const submit = async (event) => {
     event.preventDefault();
     setError('');
+    if (isEmployee) {
+      const rk = k => /^(tanggal|tgl) resign$/i.test(String(k).trim());
+      const isi = d => Object.entries(d || {}).some(([k, v]) => rk(k) && String(v ?? '').trim() !== '' && String(v).trim() !== '-');
+      if (isi(form) && !isi(row?.data) && !window.confirm('Tanggal resign diisi. Karyawan ini akan dianggap sudah resign dan tidak tampil lagi di tabel Data Karyawan.\n\nSimpan?')) return;
+    }
     const result = await onSave(form);
     if (result?.error) setError(result.error);
   };
