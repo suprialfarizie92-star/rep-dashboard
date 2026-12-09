@@ -216,3 +216,7 @@
 .fk-rows span { text-align:right; font-weight:600; }
 .fk-act { display:flex; gap:8px; padding:12px 16px 16px; }
 .fk-act .btn { flex:1; justify-content:center; }
+
+/* Tombol Keluar di bilah atas: hanya tampil di layar HP (menu samping disembunyikan di HP) */
+.icon-btn.logout-top { display:none; }
+@media (max-width:720px) { .icon-btn.logout-top { display:inline-grid; place-items:center; } }
