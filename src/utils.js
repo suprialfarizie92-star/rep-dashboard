@@ -104,7 +104,7 @@ export function licenseDocs(data) {
       const exp = type ? toDate(r[key]) : null;
       if (!exp) return;
       docs.push({
-        k: docs.length, row: r, type, exp, left: Math.round((exp - t) / DAY),
+        k: docs.length, row: r, key, rowIndex: x.row_index, type, exp, left: Math.round((exp - t) / DAY),
         nama: val(r, 'Nama', 'NAMA'), id: val(r, 'AMODI', 'NRP'), jabatan: val(r, 'Jabatan', 'JABATAN')
       });
     });

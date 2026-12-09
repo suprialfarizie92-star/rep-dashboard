@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import { MODULES } from './modules.js';
+import { ALL_EXPORT, daysSince, exportBackup, fmtTgl, getEvery, lastBackup, setEvery } from './backup.js';
 import { createIsolatedClient, supabase } from './supabase';
 import { FONT_SIZES, MODES, THEMES } from './appearance.jsx';
 
@@ -304,8 +305,21 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
   const [tab, setTab] = useState('appearance');
 
   const [selectedExportModules, setSelectedExportModules] = useState(
-    () => MODULES.map(([key]) => key)
+    () => ALL_EXPORT.map(([key]) => key)
   );
+  const [bkBusy, setBkBusy] = useState('');
+  const [every, setEveryState] = useState(() => getEvery());
+  const [last, setLast] = useState(() => lastBackup());
+  const runBackup = async (keys, full) => {
+    if (bkBusy) return;
+    setBkBusy('Menyiapkan...');
+    try {
+      const r = await exportBackup(keys, { full, onProgress: setBkBusy });
+      setLast(lastBackup());
+      onNotice && onNotice(r.failed.length ? `Backup selesai, tetapi ${r.failed.length} sheet gagal dibaca: ${r.failed.join('; ')}` : (full ? 'Backup lengkap berhasil diunduh.' : 'Data terpilih berhasil diunduh.'));
+    } catch (e) { onNotice && onNotice(`Gagal mengunduh data: ${e.message || 'Terjadi kesalahan.'}`); }
+    finally { setBkBusy(''); }
+  };
 
   // Kode berikutnya tetap seperti semula
   return (
@@ -364,11 +378,26 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
             Setiap menu akan menjadi satu sheet.
           </p>
 
+          <div style={{ marginTop: 16, padding: '14px 16px', borderRadius: 10, border: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+            <div style={{ flex: '1 1 260px' }}>
+              <strong>Backup terakhir: {last ? `${fmtTgl(last)} (${daysSince(last) === 0 ? 'hari ini' : `${daysSince(last)} hari lalu`})` : 'belum pernah'}</strong>
+              <div className="subtle" style={{ marginTop: 4 }}>Backup lengkap memuat semua menu, data pribadi, dan data Tes Teori dalam satu file. Simpan filenya di tempat aman di luar aplikasi.</div>
+            </div>
+            <label className="subtle" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>Ingatkan setiap
+              <select value={every} onChange={e => { const n = Number(e.target.value); setEvery(n); setEveryState(n); }}>
+                <option value={0}>Tidak</option><option value={1}>1 hari</option><option value={7}>7 hari</option><option value={14}>14 hari</option><option value={30}>30 hari</option>
+              </select>
+            </label>
+            <button type="button" className="btn primary" disabled={!!bkBusy} onClick={() => runBackup(ALL_EXPORT.map(([k]) => k), true)}>
+              <Icon name="download" size={16} /> {bkBusy ? bkBusy : 'Backup Lengkap Sekarang'}
+            </button>
+          </div>
+
           <div className="settings-actions" style={{ marginTop: 16 }}>
             <button
               type="button"
               className="btn"
-              onClick={() => setSelectedExportModules(MODULES.map(([key]) => key))}
+              onClick={() => setSelectedExportModules(ALL_EXPORT.map(([key]) => key))}
             >
               Pilih Semua
             </button>
@@ -388,7 +417,7 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
             gap: 12,
             marginTop: 20
           }}>
-            {MODULES.map(([key, label]) => (
+            {ALL_EXPORT.map(([key, label]) => (
               <label
                 key={key}
                 style={{
@@ -418,18 +447,18 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
           </div>
 
           <p className="subtle" style={{ marginTop: 16 }}>
-            {selectedExportModules.length} dari {MODULES.length} sheet dipilih.
+            {selectedExportModules.length} dari {ALL_EXPORT.length} sheet dipilih.
           </p>
 
           <div className="settings-actions" style={{ marginTop: 18 }}>
             <button
               type="button"
               className="btn primary"
-              onClick={() => onExportAll(selectedExportModules)}
-              disabled={exportBusy || selectedExportModules.length === 0}
+              onClick={() => runBackup(selectedExportModules, false)}
+              disabled={!!bkBusy || selectedExportModules.length === 0}
             >
               <Icon name="download" size={16} />
-              {exportBusy ? 'Menyiapkan file...' : 'Unduh Sheet Terpilih'}
+              {bkBusy ? 'Menyiapkan file...' : 'Unduh Sheet Terpilih'}
             </button>
           </div>
         </section>

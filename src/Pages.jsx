@@ -4,6 +4,8 @@ import { supabase } from './supabase';
 import { getKey, digits } from './KandidatForm.jsx';
 import { DAY, avg, daysLeft, fmt, isLicense, norm, num, toDate, today, val, yearOf, resignedChecker } from './utils.js';
 import AtrUpdate from './AtrUpdate.jsx';
+import UnitDates from './UnitDates.jsx';
+import { KompetensiDialog, KontrakDialog, KebutuhanDialog, PicaDialog, RiwayatDialog, useFlash } from './QuickDialogs.jsx';
 import './dashboard.css';
 import './pages.css';
 
@@ -15,7 +17,7 @@ const LBL = { lewat: 'Lewat', segera: 'Segera', aktif: 'Aktif', none: 'Tanpa mas
 const MARK = { lewat: '✕', segera: '⚠', aktif: '✓', none: '' };
 
 const fd = v => { const d = v instanceof Date ? v : toDate(v); return d ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
-const rowsOf = (data, m) => data.filter(x => x.module === m).map(x => x.data || {});
+const rowsOf = (data, m) => data.filter(x => x.module === m).map(x => { const o = { ...(x.data || {}) }; Object.defineProperty(o, '__ri', { value: x.row_index }); return o; });
 const pick = (r, re) => { const k = Object.keys(r).find(x => re.test(x)); return k === undefined || r[k] === '' || r[k] === null ? undefined : r[k]; };
 const stOf = (left, win) => (left === null ? 'none' : left < 0 ? 'lewat' : left <= win ? 'segera' : 'aktif');
 const sisa = left => (left === null ? '' : left < 0 ? `Lewat ${-left} hari` : left === 0 ? 'Hari ini' : `${left} hari lagi`);
@@ -60,7 +62,7 @@ function Bars({ items, max, empty = 'Belum ada data.' }) {
   const top = max ?? Math.max(1, ...items.map(i => i.value));
   if (!items.length) return <p className="subtle">{empty}</p>;
   return <div className="bar-list">{items.map(i => (
-    <div className="hbar" key={i.name}>
+    <div className={`hbar${i.onClick ? ' clickable' : ''}`} key={i.name} {...(i.onClick ? { role: 'button', tabIndex: 0, title: 'Klik untuk memperbarui', onClick: i.onClick, onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); i.onClick(); } } } : {})}>
       <div><span>{i.name}</span>{i.sub && <small>{i.sub}</small>}</div>
       <div className="bar-track"><div className="bar-fill" style={{ width: `${Math.max(2, (i.value / top) * 100)}%`, ...(i.color ? { background: i.color } : {}) }} /></div>
       <b>{i.text ?? fmt(i.value, 0)}</b>
@@ -147,10 +149,11 @@ function KompetensiPage({ data, loading, onRefresh, onOpen }) {
     const t = today();
     const gone = resignedChecker(data);
     return rowsOf(data, 'Data_Kompetensi').filter(r => !isLicense(r) && !gone(r)).map((r, i) => ({
-      k: i, nama: val(r, 'NAMA', 'Nama'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'JABATAN', 'Jabatan'), kom: val(r, 'Kompetensi'), kat: val(r, 'Kategori'),
+      k: i, ri: r.__ri, nama: val(r, 'NAMA', 'Nama'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'JABATAN', 'Jabatan'), kom: val(r, 'Kompetensi'), kat: val(r, 'Kategori'),
       reg: val(r, 'No. Registrasi'), ket: val(r, 'Keterangan'), exp: toDate(val(r, 'Expired')), left: daysLeft(val(r, 'Expired'), t)
     })).sort(cmpLeft);
   }, [data]);
+  const [dlg, setDlg] = useState(null); const [flash, setFlash] = useFlash();
   const s = it => stOf(it.left, win);
   const n = st => all.filter(it => s(it) === st).length;
   const needle = norm(q);
@@ -163,6 +166,8 @@ function KompetensiPage({ data, loading, onRefresh, onOpen }) {
   const card = (v, l, t, to) => ({ v: fmt(v, 0), l, t, go: () => setTab(to), on: tab === to });
   const edit = it => onOpen('Data_Kompetensi', RAW('kompetensi', r => String(val(r, 'AMODI', 'NRP') ?? '') === String(it.id ?? '') && norm(val(r, 'Kompetensi')) === norm(it.kom), `${it.kom || 'Kompetensi'} • ${it.nama || it.id}`));
   return <Wrap loading={loading} data={data}>
+    {flash}
+    {dlg && <KompetensiDialog it={dlg} data={data} kategori={uniq(all, i => i.kat)} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
     <Head title="Kompetensi" sub="Sertifikat kompetensi pengawas dan tenaga teknis beserta masa berlakunya. Klik baris untuk memperbarui."><WinSel win={win} setWin={setWin} /><Refresh onRefresh={onRefresh} /></Head>
     <Cards items={[card(n('lewat'), 'Sudah lewat', 'red', 'lewat'), card(n('segera'), `Habis dalam ${win} hari`, 'amber', 'segera'), card(n('aktif'), 'Masih aktif', 'green', 'aktif'), card(n('none'), 'Tanpa masa berlaku / dalam proses', 'gray', 'none'), { v: fmt(new Set(all.map(i => i.id || i.nama)).size, 0), l: 'Karyawan bersertifikat', t: 'violet' }]} />
     <Panel>
@@ -173,7 +178,7 @@ function KompetensiPage({ data, loading, onRefresh, onOpen }) {
       <Tbl rows={rows} onRow={edit} cols={[
         { h: 'Nama', r: i => who(i.nama, i.id) }, { h: 'Jabatan', r: i => i.jab || '—' }, { h: 'Kompetensi', r: i => i.kom || '—' }, { h: 'Kategori', r: i => i.kat || '—' },
         { h: 'No. registrasi', r: i => i.reg || '—' }, { h: 'Expired', r: i => fd(i.exp) }, { h: 'Sisa waktu', r: i => sisa(i.left) || '—' },
-        { h: 'Status', r: i => <Bdg s={s(i)} /> }, { h: 'Keterangan', r: i => i.ket || '' }]} />
+        { h: 'Status', r: i => (i.ri !== undefined ? <button type="button" className="ud-badge" title="Klik untuk memperbarui" onClick={e => { e.stopPropagation(); setDlg(i); }}><Bdg s={s(i)} /></button> : <Bdg s={s(i)} />) }, { h: 'Keterangan', r: i => i.ket || '' }]} />
     </Panel>
   </Wrap>;
 }
@@ -184,35 +189,47 @@ function UnitPage({ data, loading, onRefresh, onOpen, canWriteUnit, onAddUnit })
   const { units, veh } = useMemo(() => {
     const t = today();
     const mk = d => (d ? new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()) : null);
-    const units = rowsOf(data, 'Data_Unit').map((r, i) => {
+    const rec = m => data.filter(x => x.module === m).map(x => ({ ...(x.data || {}), __ri: x.row_index }));
+    const units = rec('Data_Unit').map((r, i) => {
       const kom = toDate(pick(r, /komisioning|commissioning/i));
       const exp = toDate(pick(r, /masa\s*berlaku|berlaku|expired|habis/i)) || mk(kom);
-      return { k: i, cn: pick(r, /^cn/i), eq: pick(r, /^(equipment|jenis|tipe|type)/i), model: pick(r, /^model/i), thn: pick(r, /^(tahun|year)/i), remark: pick(r, /^remark/i), ket: pick(r, /^(keterangan|ket)/i), kom, exp, left: exp ? Math.round((exp - t) / DAY) : null };
+      return { k: i, ri: r.__ri, cn: pick(r, /^cn/i), eq: pick(r, /^(equipment|jenis|tipe|type)/i), model: pick(r, /^model/i), thn: pick(r, /^(tahun|year)/i), remark: pick(r, /^remark/i), ket: pick(r, /^(keterangan|ket)/i), kom, exp, left: exp ? Math.round((exp - t) / DAY) : null };
     }).sort(cmpLeft);
-    const veh = rowsOf(data, 'Data_LV & Bus').map((r, i) => {
+    const veh = rec('Data_LV & Bus').map((r, i) => {
       const d = { pajak: pick(r, /pajak/i), stnk: pick(r, /stnk/i), kir: pick(r, /kir/i), kom: pick(r, /komisioning|commissioning/i) };
       const lefts = Object.values(d).map(v => daysLeft(v, t)).filter(x => x !== null);
-      return { k: i, cn: pick(r, /^cn/i), jenis: pick(r, /^jenis/i), nopol: pick(r, /polisi|nopol|plat/i), model: pick(r, /^model/i), thn: pick(r, /^(tahun|year)/i), ...d, cat: pick(r, /catatan|keterangan|^ket/i), left: lefts.length ? Math.min(...lefts) : null };
+      return { k: i, ri: r.__ri, cn: pick(r, /^cn/i), jenis: pick(r, /^jenis/i), nopol: pick(r, /polisi|nopol|plat/i), model: pick(r, /^model/i), thn: pick(r, /^(tahun|year)/i), ...d, cat: pick(r, /catatan|keterangan|^ket/i), left: lefts.length ? Math.min(...lefts) : null };
     }).sort(cmpLeft);
     return { units, veh };
   }, [data]);
   const types = count(units, u => u.eq && String(u.eq)).slice(0, 3);
   const open = (module, nav, f, label) => onOpen(module, RAW(nav, f, label));
+  // Klik tanggal membuka dialog cepat; klik bagian lain pada baris tetap membuka form lengkap.
+  const [dlg, setDlg] = useState(null);
+  const [done, setDone] = useState('');
+  useEffect(() => { if (!done) return undefined; const t = setTimeout(() => setDone(''), 5000); return () => clearTimeout(t); }, [done]);
+  const tgl = (module, row, focus, title, node) => (canWriteUnit && row.ri !== undefined
+    ? <span className="ud-click" role="button" tabIndex={0} title="Klik untuk mengubah tanggal" onClick={e => { e.stopPropagation(); setDlg({ module, ri: row.ri, focus, title }); }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setDlg({ module, ri: row.ri, focus, title }); } }}>{node}</span>
+    : node);
+  const ttlU = u => [u.cn, u.model].filter(Boolean).join(' - ') || 'Unit';
+  const ttlV = v => [v.cn, v.model || v.nopol].filter(Boolean).join(' - ') || 'Kendaraan';
   return <Wrap loading={loading} data={data}>
     <Head title="Unit" sub="Masa berlaku komisioning unit, pajak, STNK, dan KIR kendaraan.">{canWriteUnit && onAddUnit && <button type="button" className="btn primary" onClick={onAddUnit}><Icon name="plus" size={15} /> Tambah unit</button>}<WinSel win={win} setWin={setWin} /><Refresh onRefresh={onRefresh} /></Head>
+    {done && <div className="lic-done" role="status">{done}</div>}
+    {dlg && <UnitDates module={dlg.module} rowIndex={dlg.ri} title={dlg.title} focus={dlg.focus} data={data} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setDone(m); onRefresh && onRefresh(); }} />}
     <Cards items={[...types.map(([name, v]) => ({ v: fmt(v, 0), l: name, t: 'blue' })),
       { v: fmt(units.filter(u => u.left !== null && u.left <= win).length, 0), l: 'Unit: komisioning lewat / segera', t: 'amber' },
       { v: fmt(veh.filter(v => v.left !== null && v.left <= win).length, 0), l: 'Kendaraan: dokumen lewat / segera', t: 'red' }]} />
     <Panel title="Unit produksi" sub={`${units.length} unit. Klik baris untuk mengubah tanggal.`}>
       <Tbl limit0={10} rows={units} onRow={u => open('Data_Unit', 'unit', r => String(pick(r, /^cn/i) ?? '') === String(u.cn ?? ''), `Unit ${u.cn}`)} cols={[
         { h: 'CN unit', r: u => <strong>{u.cn || '—'}</strong> }, { h: 'Equipment', r: u => u.eq || '—' }, { h: 'Model', r: u => u.model || '—' }, { h: 'Tahun', r: u => u.thn || '—' },
-        { h: 'Remark', r: u => u.remark || '—' }, { h: 'Komisioning', r: u => fd(u.kom) }, { h: 'Masa berlaku', r: u => <DCell v={u.exp} win={win} /> }, { h: 'Keterangan', r: u => u.ket || '' }]} />
+        { h: 'Remark', r: u => u.remark || '—' }, { h: 'Komisioning', r: u => tgl('Data_Unit', u, 'kom', ttlU(u), fd(u.kom)) }, { h: 'Masa berlaku', r: u => tgl('Data_Unit', u, 'ber', ttlU(u), <DCell v={u.exp} win={win} />) }, { h: 'Keterangan', r: u => u.ket || '' }]} />
     </Panel>
     <Panel title="Kendaraan ringan dan bus" sub={`${veh.length} kendaraan. Klik baris untuk mengubah tanggal. Status mengikuti batas peringatan ${win} hari.`}>
       <Tbl limit0={10} rows={veh} onRow={v => open('Data_LV & Bus', 'unit', r => String(pick(r, /^cn/i) ?? '') === String(v.cn ?? ''), `Kendaraan ${v.cn}`)} cols={[
         { h: 'CN', r: v => <strong>{v.cn || '—'}</strong> }, { h: 'Jenis', r: v => v.jenis || '—' }, { h: 'No. polisi', r: v => v.nopol || '—' }, { h: 'Model', r: v => v.model || '—' }, { h: 'Tahun', r: v => v.thn || '—' },
-        { h: 'Pajak', r: v => <DCell v={v.pajak} win={win} /> }, { h: 'STNK', r: v => <DCell v={v.stnk} win={win} /> }, { h: 'KIR', r: v => <DCell v={v.kir} win={win} /> },
-        { h: 'Komisioning', r: v => <DCell v={v.kom} win={win} /> }, { h: 'Catatan', r: v => v.cat || '' }]} />
+        { h: 'Pajak', r: v => tgl('Data_LV & Bus', v, 'pajak', ttlV(v), <DCell v={v.pajak} win={win} />) }, { h: 'STNK', r: v => tgl('Data_LV & Bus', v, 'stnk', ttlV(v), <DCell v={v.stnk} win={win} />) }, { h: 'KIR', r: v => tgl('Data_LV & Bus', v, 'kir', ttlV(v), <DCell v={v.kir} win={win} />) },
+        { h: 'Komisioning', r: v => tgl('Data_LV & Bus', v, 'kom', ttlV(v), <DCell v={v.kom} win={win} />) }, { h: 'Catatan', r: v => v.cat || '' }]} />
     </Panel>
   </Wrap>;
 }
@@ -310,13 +327,16 @@ function KontrakPage({ data, loading, onRefresh, onOpen }) {
         akhir: kon.filter(r => { const d = toDate(val(r, 'Akhir Kontrak')); return d && d.getFullYear() === y && d.getMonth() === m; }).length };
     });
     const soon = rowsOf(data, 'Data_Karyawan').filter(r => !val(r, 'Tanggal Resign') && daysLeft(val(r, 'Akhir Kontrak'), t) !== null).map((r, i) => ({
-      k: i, nama: val(r, 'Nama', 'NAMA'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'Jabatan'), dept: val(r, 'Departemen'), akhir: toDate(val(r, 'Akhir Kontrak')), left: daysLeft(val(r, 'Akhir Kontrak'), t)
+      k: i, ri: r.__ri, nama: val(r, 'Nama', 'NAMA'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'Jabatan'), dept: val(r, 'Departemen'), akhir: toDate(val(r, 'Akhir Kontrak')), left: daysLeft(val(r, 'Akhir Kontrak'), t)
     })).filter(x => x.left <= win).sort(cmpLeft);
     const years = [...new Set([...kon.map(r => yearOf(val(r, 'Awal Kontrak'))), today().getFullYear()].filter(Boolean))].sort((a, b) => b - a);
     return { thn, bln, soon, years, baru: bln.reduce((s, x) => s + x.baru, 0), pj: bln.reduce((s, x) => s + x.pj, 0), tetap: bln.reduce((s, x) => s + x.tetap, 0), akhir: bln.reduce((s, x) => s + x.akhir, 0) };
   }, [data, yr, win]);
-  const edit = x => onOpen('Data_Karyawan', RAW('kontrak', r => String(val(r, 'AMODI', 'NRP') ?? '') === String(x.id ?? ''), `Kontrak • ${x.nama || x.id}`));
+  const [dlg, setDlg] = useState(null); const [flash, setFlash] = useFlash();
+  const edit = x => (x.ri !== undefined ? setDlg(x) : onOpen('Data_Karyawan', RAW('kontrak', r => String(val(r, 'AMODI', 'NRP') ?? '') === String(x.id ?? ''), `Kontrak • ${x.nama || x.id}`)));
   return <Wrap loading={loading} data={data}>
+    {flash}
+    {dlg && <KontrakDialog x={dlg} data={data} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
     <Head title="Kontrak" sub="Rekap penandatanganan kontrak per bulan: karyawan baru, perpanjangan, dan yang menjadi PKWTT."><WinSel win={win} setWin={setWin} /><Refresh onRefresh={onRefresh} /></Head>
     <Cards items={[{ v: fmt(K.thn.length, 0), l: `Kontrak ditandatangani ${yr}`, t: 'blue' }, { v: fmt(K.baru, 0), l: 'Karyawan baru', t: 'green' }, { v: fmt(K.pj, 0), l: 'Perpanjangan', t: 'amber' }, { v: fmt(K.tetap, 0), l: 'Menjadi PKWTT', t: 'violet' }, { v: fmt(K.akhir, 0), l: `Kontrak berakhir di ${yr}`, t: 'gray' }, { v: fmt(K.soon.length, 0), l: `Berakhir ≤ ${win} hari (termasuk lewat)`, t: 'red' }]} />
     <div className="idrow-bar"><YearSel years={K.years} value={yr} set={setYr} /></div>
@@ -334,23 +354,27 @@ function KontrakPage({ data, loading, onRefresh, onOpen }) {
 function ManpowerPage({ data, loading, onRefresh, onOpen }) {
   const needs = useMemo(() => needsOf(data), [data]);
   const plan = needs.reduce((s, n) => s + n.plan, 0); const akt = needs.reduce((s, n) => s + n.akt, 0);
+  const [dlg, setDlg] = useState(null); const [flash, setFlash] = useFlash();
   const pica = useMemo(() => rowsOf(data, 'Data_PICA').map((r, i) => {
     const vals = Object.values(r).filter(v => v !== '' && v !== null && v !== undefined).map(String);
-    return { k: i, title: pick(r, /temuan|masalah|isu|issue|gap|uraian|jabatan|posisi|item/i) ?? vals[0], desc: pick(r, /tindak|action|rencana|progress|keterangan|deskripsi/i), pic: pick(r, /^pic/i), target: pick(r, /target|due|deadline|selesai/i), status: val(r, 'Status') };
+    return { k: i, ri: r.__ri, title: pick(r, /temuan|masalah|isu|issue|gap|uraian|jabatan|posisi|item/i) ?? vals[0], desc: pick(r, /tindak|action|rencana|progress|keterangan|deskripsi/i), pic: pick(r, /^pic/i), target: pick(r, /target|due|deadline|selesai/i), status: val(r, 'Status') };
   }), [data]);
   const closed = s => /(closed|close|selesai|complete|completed)/i.test(String(s ?? ''));
   return <Wrap loading={loading} data={data}>
+    {flash}
+    {dlg?.t === 'kebutuhan' && <KebutuhanDialog jab={dlg.jab} data={data} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
+    {dlg?.t === 'pica' && <PicaDialog p={dlg.p} data={data} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
     <Head title="Database Manpower" sub="Rencana kebutuhan dibanding aktual dan tindak lanjut (PICA). Klik baris untuk memperbarui pemenuhan atau status."><Refresh onRefresh={onRefresh} /></Head>
     <Cards items={[{ v: plan > 0 ? `${fmt((akt / plan) * 100, 1)}%` : '—', l: 'Pemenuhan manpower', t: 'green' }, { v: fmt(plan, 0), l: 'Plan kebutuhan', t: 'blue' }, { v: fmt(akt, 0), l: 'Aktual', t: 'teal' }, { v: fmt(Math.max(plan - akt, 0), 0), l: 'Kekurangan', t: 'red' }]} />
     <div className="grid2 wide-left">
       <Panel title="Plan dibanding aktual per jabatan" sub="Klik baris untuk memperbarui plan atau aktual setelah ada pemenuhan. Jabatan yang paling kurang tampil di atas.">
-        <Bars items={needs.map(n => ({ name: n.jab, sub: n.sub, value: n.plan ? n.akt / n.plan : 1, text: n.kurang ? `-${fmt(n.kurang, 0)}` : 'Penuh', color: n.kurang ? '#e8793a' : undefined }))} max={1} empty="Belum ada data kebutuhan tenaga kerja." />
+        <Bars items={needs.map(n => ({ name: n.jab, sub: n.sub, value: n.plan ? n.akt / n.plan : 1, text: n.kurang ? `-${fmt(n.kurang, 0)}` : 'Penuh', color: n.kurang ? '#e8793a' : undefined, onClick: () => setDlg({ t: 'kebutuhan', jab: n.jab }) }))} max={1} empty="Belum ada data kebutuhan tenaga kerja." />
         <button type="button" className="btn light" onClick={() => onOpen('Data_Kebutuhan', RAW('manpower', null, 'Kebutuhan tenaga kerja'))}>Ubah data kebutuhan</button>
       </Panel>
       <Panel title="Tindak lanjut (PICA)" right={<button type="button" className="btn primary mini" onClick={() => onOpen('Data_PICA', RAW('manpower', null, 'PICA'))}>Tambah PICA</button>}>
         {!pica.length && <p className="subtle">Belum ada catatan PICA.</p>}
         {pica.map(p => <div className="pica" key={p.k}>
-          <div className="pica-head"><strong>{p.title || '—'}</strong>{p.status && <Bdg tone={closed(p.status) ? 'green' : 'amber'} text={String(p.status)} />}</div>
+          <div className="pica-head"><strong>{p.title || '—'}</strong>{p.status && (p.ri !== undefined ? <button type="button" className="ud-badge" title="Klik untuk mengubah" onClick={() => setDlg({ t: 'pica', p })}><Bdg tone={closed(p.status) ? 'green' : 'amber'} text={String(p.status)} /></button> : <Bdg tone={closed(p.status) ? 'green' : 'amber'} text={String(p.status)} />)}</div>
           {p.desc && <p>{String(p.desc)}</p>}
           <small>{p.pic ? `PIC: ${p.pic}` : ''}{p.pic && p.target ? ' | ' : ''}{p.target ? `Target selesai: ${toDate(p.target) ? fd(p.target) : p.target}` : ''}</small>
         </div>)}
@@ -453,17 +477,19 @@ function PembinaanPage({ data, loading, onRefresh, onOpen }) {
   const all = useMemo(() => rowsOf(data, 'REKAP_SP').map((r, i) => {
     const d = toDate(val(r, 'TANGGAL')); const sisaN = num(val(r, 'SISA PEMBINAAN'));
     const aktif = sisaN !== null ? sisaN > 0 : /aktif|berlaku/i.test(String(val(r, 'STATUS') ?? ''));
-    return { k: i, d, nama: val(r, 'NAMA', 'Nama'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'JABATAN'), dept: val(r, 'DEPARTEMEN', 'Departemen'), jenis: String(val(r, 'JENIS PEMBINAAN') ?? 'Lainnya'), desk: val(r, 'DESKRIPSI PELANGGARAN'), until: val(r, 'MASA BERLAKU'), sisa: sisaN, aktif, stText: val(r, 'STATUS') };
+    return { k: i, sp: isSP(String(val(r, 'JENIS PEMBINAAN') ?? 'Lainnya')), d, nama: val(r, 'NAMA', 'Nama'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'JABATAN'), dept: val(r, 'DEPARTEMEN', 'Departemen'), jenis: String(val(r, 'JENIS PEMBINAAN') ?? 'Lainnya'), desk: val(r, 'DESKRIPSI PELANGGARAN'), until: val(r, 'MASA BERLAKU'), sisa: sisaN, aktif, stText: val(r, 'STATUS') };
   }).sort((a, b) => (b.d || 0) - (a.d || 0)), [data]);
   const years = uniq(all, x => x.d && x.d.getFullYear()).reverse();
   const rows = all.filter(x => (!yr || (x.d && String(x.d.getFullYear()) === yr)) && (!jenis || x.jenis === jenis) && (!dept || x.dept === dept) && (!st || (st === 'aktif' ? x.aktif : !x.aktif)));
   const shown = rows.filter(x => !q || hay(x.nama, x.id, x.jab, x.desk).includes(norm(q)));
   const person = x => x.id || x.nama;
+  const [riw, setRiw] = useState(null);
   const rep = count(rows, person).filter(([, n]) => n >= 2);
   const nameOf = id => (rows.find(x => String(person(x)) === String(id)) || {}).nama || id;
   const sp = rows.filter(x => isSP(x.jenis));
   const perBln = BLN.map((b, m) => ({ lbl: `${b} ${String(yr || '').slice(2)}`.trim(), v: rows.filter(x => x.d && x.d.getMonth() === m).length }));
   return <Wrap loading={loading} data={data}>
+    {riw && <RiwayatDialog who={riw} cases={all.filter(x => String(person(x)) === String(person(riw))).sort((a, b) => (b.d || 0) - (a.d || 0))} fmtN={v => fmt(v, 0)} onClose={() => setRiw(null)} />}
     <Head title="Pembinaan Karyawan" sub="Rekap pembinaan dan Surat Peringatan karyawan. Klik baris untuk melihat riwayat karyawan itu."><Refresh onRefresh={onRefresh} /></Head>
     <Panel>
       <div className="lic-bar">
@@ -485,7 +511,7 @@ function PembinaanPage({ data, loading, onRefresh, onOpen }) {
     <Panel title="Daftar pembinaan" sub="Terbaru di atas. Klik baris untuk melihat riwayat karyawan.">
       <div className="lic-bar"><input className="dash-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari nama, jabatan, atau deskripsi" /><span className="count">{shown.length} kasus</span></div>
       <Tbl limit0={10} rows={shown} onRow={x => onOpen('REKAP_SP', RAW('pembinaan', r => String(val(r, 'AMODI', 'NRP') ?? '') === String(x.id ?? '') || norm(val(r, 'NAMA', 'Nama')) === norm(x.nama), `Riwayat • ${x.nama || x.id}`))} cols={[
-        { h: 'Tanggal', r: x => fd(x.d) }, { h: 'Karyawan', r: x => who(x.nama, [x.id, x.jab].filter(Boolean).join(' | ')) }, { h: 'Departemen', r: x => x.dept || '—' },
+        { h: 'Tanggal', r: x => fd(x.d) }, { h: 'Karyawan', r: x => <button type="button" className="ud-name" title="Lihat riwayat" onClick={e => { e.stopPropagation(); setRiw(x); }}>{who(x.nama, [x.id, x.jab].filter(Boolean).join(' | '))}</button> }, { h: 'Departemen', r: x => x.dept || '—' },
         { h: 'Jenis', r: x => <Bdg tone={isSP(x.jenis) ? 'amber' : 'gray'} text={x.jenis} /> }, { h: 'Pelanggaran', r: x => <span className="clip">{x.desk || '—'}</span> }, { h: 'Berlaku s.d.', r: x => (x.until ? fd(x.until) : '—') },
         { h: 'Status', r: x => <Bdg tone={x.aktif ? 'amber' : 'gray'} text={x.aktif ? `Aktif${x.sisa !== null ? `, sisa ${fmt(x.sisa, 0)} hari` : ''}` : String(x.stText || 'Selesai')} /> }]} />
     </Panel>

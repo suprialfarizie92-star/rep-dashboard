@@ -17,6 +17,20 @@ export const TRAINING_GROUPS = [
   ['PROGRAM INTERNAL', ['Sertifikasi BMC', 'SERTIFIKASI OPERATOR DT', 'SERTIFIKASI OPERATOR A2B']]
 ];
 
+/** Daftar training = bawaan + training baru yang ditambahkan lewat dialog (module TNA_Katalog). */
+export function groupsOf(data) {
+  const groups = TRAINING_GROUPS.map(([c, names]) => [c, [...names]]);
+  const have = new Set(groups.flatMap(([, n]) => n.map(x => String(x).toLowerCase())));
+  (data || []).filter(x => x.module === 'TNA_Katalog').forEach(x => {
+    const n = String(x.data?.Nama ?? '').trim(); const c = String(x.data?.Kategori ?? '').trim();
+    if (!n || !c || have.has(n.toLowerCase())) return;
+    have.add(n.toLowerCase());
+    const g = groups.find(([k]) => k.toLowerCase() === c.toLowerCase());
+    if (g) g[1].push(n); else groups.push([c, [n]]);
+  });
+  return groups;
+}
+
 export const idOf = r => String(val(r, 'NRP', 'AMODI', 'NAMA', 'Nama') ?? '');
 
 // Sel TNA Plan dianggap "dijadwalkan" bila terisi (bukan kosong, 0, atau tanda strip).
@@ -38,7 +52,7 @@ export function computeTraining(data, inDept = () => true) {
 
   const people = new Set();
   const items = [];
-  TRAINING_GROUPS.forEach(([cat, names]) => names.forEach(name => {
+  groupsOf(data).forEach(([cat, names]) => names.forEach(name => {
     const planned = plans.filter(r => isPlanned(val(r, name)));
     if (!planned.length) return;
     const pending = planned.filter(r => toDate(val(real.get(idOf(r)) || {}, name)) === null);

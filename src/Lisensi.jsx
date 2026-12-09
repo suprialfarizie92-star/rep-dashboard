@@ -1,24 +1,84 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
-import { fmt, licenseDocs, norm, val } from './utils.js';
+import { fmt, licenseDocs, norm, toDate, val } from './utils.js';
+import { supabase } from './supabase.js';
 import { downloadNeedSurvey, isOn, sortSurvey } from './needSurvey.js';
 import './dashboard.css';
 
-const TABS = [['perhatian', 'Perlu perhatian'], ['lewat', 'Lewat'], ['segera', 'Segera'], ['aktif', 'Aktif'], ['semua', 'Semua'], ['bulan', 'Per bulan']];
+const TABS = [['perhatian', 'Perlu perhatian'], ['lewat', 'Lewat'], ['segera', 'Segera'], ['aktif', 'Aktif'], ['semua', 'Semua'], ['bulan', 'Need Survey']];
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const SURVEY_LEAD = 2; // Authority masuk Form Need Survey 2 bulan (hitungan bulan kalender) sebelum habis berlaku
 const addMonth = (y, m, k) => { const t = y * 12 + m + k; return { y: Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; };
+const TYPE_ORDER = ['Authority', 'HighRisk', 'Escorting', 'PowerTools', 'Simper', 'Simpol']; // urutan saat kolom Lisensi diurutkan
+const STATUS_ORDER = ['lewat', 'segera', 'aktif', 'none'];
 const TONE = { lewat: 'red', segera: 'amber', aktif: 'green', none: 'gray' };
 const LABEL = { lewat: 'Lewat', segera: 'Segera', aktif: 'Aktif', none: 'Tanpa tanggal' };
 const fmtDate = d => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 const sisa = left => (left === null ? '—' : left < 0 ? `${-left} hari lewat` : left === 0 ? 'Hari ini' : `${left} hari lagi`);
 
-export default function Lisensi({ data, loading, canWrite, preset, onRefresh, onOpen }) {
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// Tambah tahun tanpa meloncat bulan (29 Feb menjadi 28 Feb di tahun biasa).
+const addYears = (base, n) => { const d = new Date(base.getFullYear() + n, base.getMonth(), base.getDate()); return d.getMonth() !== base.getMonth() ? new Date(base.getFullYear() + n, base.getMonth() + 1, 0) : d; };
+const toSerial = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000) + 25569; }; // angka tanggal Excel
+
+/** Dialog "Perpanjang lisensi": mengisi tanggal berlaku baru langsung ke kolom lisensi di Data_Karyawan. */
+function PerpanjangModal({ it, onClose, onSaved }) {
+  const [value, setValue] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const h = e => { if (e.key === 'Escape' && !busy) onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [busy, onClose]);
+  // Isi cepat dihitung dari tanggal berlaku saat ini; bila sudah lewat, dari hari ini.
+  const base = it.exp >= new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) ? it.exp : new Date();
+  const nrp = val(it.row, 'NRP', 'AMODI') || it.id;
+  const save = async e => {
+    e.preventDefault();
+    if (!value) { setErr('Pilih tanggal berlaku yang baru.'); return; }
+    const nd = toDate(value);
+    if (!nd || nd <= it.exp) { setErr(`Tanggal baru harus setelah ${fmtDate(it.exp)}.`); return; }
+    setBusy(true); setErr('');
+    try {
+      if (!supabase) throw new Error('Supabase belum dikonfigurasi.');
+      if (it.rowIndex === undefined || it.rowIndex === null) throw new Error('Baris karyawan tidak ditemukan.');
+      // Ambil baris terbaru dulu supaya perubahan lain pada karyawan yang sama tidak tertimpa.
+      const { data: found, error: e1 } = await supabase.from('app_data').select('id,data').eq('module', 'Data_Karyawan').eq('row_index', it.rowIndex).limit(1);
+      if (e1) throw e1;
+      if (!found?.length) throw new Error('Baris karyawan tidak ditemukan.');
+      const cur = found[0].data || {};
+      const next = { ...cur, [it.key]: typeof cur[it.key] === 'number' ? toSerial(value) : value };
+      const { data: upd, error: e2 } = await supabase.from('app_data').update({ data: next, updated_at: new Date().toISOString() }).eq('id', found[0].id).select('id');
+      if (e2) throw e2;
+      if (!upd?.length) throw new Error('Perubahan tidak disimpan. Akun ini mungkin tidak punya izin mengubah Data Karyawan.');
+      onSaved(`${it.type} ${it.nama || it.id} diperpanjang sampai ${fmtDate(nd)}.`);
+    } catch (ex) { setErr(`Gagal menyimpan: ${ex.message || ex}`); setBusy(false); }
+  };
+  return (
+    <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <form className="lic-modal" onSubmit={save} role="dialog" aria-modal="true" aria-labelledby="lic-modal-title">
+        <h2 id="lic-modal-title">Perpanjang lisensi</h2>
+        <p className="lic-modal-who"><b>{it.nama || '—'}</b>{nrp ? ` (${nrp})` : ''}{it.jabatan ? ` - ${it.jabatan}` : ''}</p>
+        <p className="lic-modal-cur">{it.type}, berlaku s.d. {fmtDate(it.exp)}</p>
+        <label className="lic-modal-field">Berlaku s.d. yang baru
+          <input type="date" value={value} onChange={e => { setValue(e.target.value); setErr(''); }} autoFocus disabled={busy} />
+        </label>
+        <div className="lic-modal-quick"><span>Isi cepat:</span>
+          {[1, 2, 3].map(n => <button type="button" key={n} disabled={busy} onClick={() => { setValue(isoOf(addYears(base, n))); setErr(''); }}>+{n} tahun</button>)}
+        </div>
+        {err && <div className="lic-modal-err" role="alert">{err}</div>}
+        <div className="lic-modal-actions">
+          <button type="button" className="lic-modal-cancel" onClick={onClose} disabled={busy}>Batal</button>
+          <button type="submit" className="lic-modal-save" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function Lisensi({ data, loading, canWrite, preset, onRefresh }) {
   const [win, setWin] = useState(30);
   const [tab, setTab] = useState(preset?.initial || 'perhatian');
   const [type, setType] = useState('');
   const [q, setQ] = useState('');
-  const [asc, setAsc] = useState(true);
+  const [sort, setSort] = useState({ k: 'left', dir: 1 }); // k: nama, jabatan, type, exp, left, status; dir 1 naik, -1 turun
   const now = new Date();
   const [bm, setBm] = useState(now.getMonth());
   const [by, setBy] = useState(now.getFullYear());
@@ -59,18 +119,26 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh, on
         return !needle || [it.nama, it.id, it.jabatan].some(v => norm(v).includes(needle));
       })
       .sort((a, b) => {
-        if (a.left === null) return 1;
-        if (b.left === null) return -1;
-        return asc ? a.left - b.left : b.left - a.left;
+        const key = it => (sort.k === 'type' ? (TYPE_ORDER.indexOf(it.type) < 0 ? 99 : TYPE_ORDER.indexOf(it.type))
+          : sort.k === 'status' ? STATUS_ORDER.indexOf(statusOf(it))
+          : sort.k === 'exp' ? (it.exp ? it.exp.getTime() : null)
+          : sort.k === 'left' ? it.left
+          : norm(it[sort.k]));
+        const x = key(a); const y = key(b);
+        // Yang tidak punya nilai selalu di bawah; sisanya menurut kolom yang dipilih, lalu sisa waktu, lalu nama.
+        if (x === null || x === '') { if (!(y === null || y === '')) return 1; } else if (y === null || y === '') return -1;
+        const c = (x > y ? 1 : x < y ? -1 : 0) * sort.dir;
+        if (c) return c;
+        if (a.left !== b.left) return a.left === null ? 1 : b.left === null ? -1 : a.left - b.left;
+        return norm(a.nama) < norm(b.nama) ? -1 : norm(a.nama) > norm(b.nama) ? 1 : 0;
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, tab, type, q, asc, win, bm, by, acuan]);
+  }, [all, tab, type, q, sort, win, bm, by, acuan]);
 
-  // Tanggal lisensi tersimpan di baris karyawan, jadi "Perpanjang" membuka baris itu untuk diedit.
-  const perpanjang = it => onOpen('Data_Karyawan', {
-    label: `Perpanjang ${it.type} • ${it.nama || it.id}`, nav: 'lisensi',
-    test: r => (it.id ? String(val(r, 'AMODI', 'NRP') ?? '') === String(it.id) : String(val(r, 'Nama', 'NAMA') ?? '') === String(it.nama ?? ''))
-  }, 'lisensi');
+  // "Perpanjang" membuka dialog; tanggal baru langsung disimpan ke kolom lisensi karyawan itu.
+  const [ext, setExt] = useState(null);
+  const [done, setDone] = useState('');
+  useEffect(() => { if (!done) return undefined; const t = setTimeout(() => setDone(''), 5000); return () => clearTimeout(t); }, [done]);
 
   const stat = (value, label, tone, to) => (
     <button type="button" className={`dcard${tab === to ? ' on' : ''}`} data-tone={tone} onClick={() => setTab(to)} aria-pressed={tab === to}><b>{fmt(value, 0)}</b><span>{label}</span></button>
@@ -88,6 +156,9 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh, on
           <button type="button" className="btn light" onClick={onRefresh}><Icon name="refresh" size={15} /> Perbarui</button>
         </div>
       </div>
+
+      {done && <div className="lic-done" role="status">{done}</div>}
+      {ext && <PerpanjangModal it={ext} onClose={() => setExt(null)} onSaved={msg => { setExt(null); setDone(msg); if (onRefresh) onRefresh(); }} />}
 
       <div className="dgrid">
         {stat(count('lewat'), 'Sudah lewat', 'red', 'lewat')}
@@ -128,9 +199,12 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh, on
             <table className="ttable">
               <thead>
                 <tr>
-                  <th>Nama</th><th>Jabatan</th><th>Lisensi</th><th>Berlaku s.d.</th>
-                  <th><button type="button" className="sortbtn" onClick={() => setAsc(a => !a)}>Sisa waktu {asc ? '▲' : '▼'}</button></th>
-                  <th>Status</th>{canWrite && <th>Aksi</th>}
+                  {[['nama', 'Nama'], ['jabatan', 'Jabatan'], ['type', 'Lisensi'], ['exp', 'Berlaku s.d.'], ['left', 'Sisa waktu'], ['status', 'Status']].map(([k, label]) => (
+                    <th key={k} aria-sort={sort.k === k ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+                      <button type="button" className="sortbtn" title="Klik untuk mengurutkan" onClick={() => setSort(c => (c.k === k ? { k, dir: -c.dir } : { k, dir: 1 }))}>{label} {sort.k === k ? (sort.dir === 1 ? '▲' : '▼') : <span style={{ opacity: .35 }}>↕</span>}</button>
+                    </th>
+                  ))}
+                  {canWrite && <th>Aksi</th>}
                 </tr>
               </thead>
               <tbody>
@@ -140,11 +214,11 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh, on
                     <tr key={it.k}>
                       <td className="lic-name"><strong>{it.nama || '—'}</strong><small>{it.id || '—'}</small></td>
                       <td>{it.jabatan || '—'}</td>
-                      <td>{it.type}</td>
+                      <td><span className="lic-type" data-t={String(it.type).toLowerCase()}>{it.type}</span></td>
                       <td>{it.exp ? fmtDate(it.exp) : '—'}</td>
                       <td>{sisa(it.left)}</td>
                       <td><span className="badge" data-tone={TONE[s]}>{LABEL[s]}</span></td>
-                      {canWrite && <td><button type="button" className="btn amber mini" onClick={() => perpanjang(it)}>Perpanjang</button></td>}
+                      {canWrite && <td><button type="button" className="btn amber mini" onClick={() => setExt(it)}>Perpanjang</button></td>}
                     </tr>
                   );
                 })}

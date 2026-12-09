@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { DEPT, fmt, norm, resignedChecker, val } from './utils.js';
 import { computeTraining, idOf, isPlanned } from './training.js';
+import { TrainingBaruDialog, useFlash } from './QuickDialogs.jsx';
 import './dashboard.css';
 
 const TONE = { Selesai: 'green', Sebagian: 'amber', 'Belum mulai': 'red' };
@@ -21,6 +22,8 @@ export default function Training({ data, loading, onRefresh, onOpen }) {
   const [asc, setAsc] = useState(true);
   const [only, setOnly] = useState('');
   const [expanded, setExpanded] = useState('');
+  const [baru, setBaru] = useState(false);
+  const [flash, setFlash] = useFlash();
 
   const depts = useMemo(() => {
     const gone = resignedChecker(data);
@@ -35,6 +38,8 @@ export default function Training({ data, loading, onRefresh, onOpen }) {
 
   return (
     <div className="page-content dash">
+      {flash}
+      {baru && <TrainingBaruDialog data={data} onClose={() => setBaru(false)} onSaved={m => { setBaru(false); setFlash(m); onRefresh && onRefresh(); }} />}
       <div className="dash-top">
         <div>
           <h1>Training</h1>
@@ -61,6 +66,7 @@ export default function Training({ data, loading, onRefresh, onOpen }) {
             <h3>Pencapaian per training</h3>
             <p className="subtle">Plan = karyawan yang dijadwalkan. Aktual = yang sudah punya tanggal training. Sisa = Plan dikurangi Aktual.</p>
           </div>
+          <button type="button" className="btn primary" onClick={() => setBaru(true)}>Tambah training baru</button>
         </div>
 
         {loading && !data.length ? (

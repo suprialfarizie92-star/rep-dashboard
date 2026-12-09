@@ -17,6 +17,7 @@ import { NAV, TAB_LABEL } from './nav.js';
 import { licenseExpiringPeople } from './utils.js';
 import InputData from './InputData.jsx';
 import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
+import { backupReminder } from './backup.js';
 import { PAGES } from './Pages.jsx';
 import KandidatForm, { REK, splitRek } from './KandidatForm.jsx';
 
@@ -846,6 +847,8 @@ function AppUtama() {
   const lisensiBadge = useMemo(() => licenseExpiringPeople(overviewData, 30), [overviewData]);
   const curNav = NAV.find(n => n.id === activeNav);
   const activeCanWrite = isAdmin || permissions.some(p=>p.module_key===activeModule && p.can_write);
+  // Pengingat backup berkala untuk admin (sekali per sesi login).
+  useEffect(() => { if (!isAdmin) return; const m = backupReminder(); if (m) setNotice(m); }, [isAdmin]);
 const exportAllData = async (selectedModules = []) => {
   if (!isAdmin || exportBusy) return;
 
