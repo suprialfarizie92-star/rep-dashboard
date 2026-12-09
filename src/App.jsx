@@ -18,6 +18,7 @@ import { licenseExpiringPeople } from './utils.js';
 import InputData from './InputData.jsx';
 import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
 import { backupReminder } from './backup.js';
+import FotoKartu, { ambil as ambilKolom } from './FotoKartu.jsx';
 import { arrangeEmployee, virtualValue } from './employeeColumns.js';
 import { PAGES } from './Pages.jsx';
 import KandidatForm, { REK, splitRek } from './KandidatForm.jsx';
@@ -224,6 +225,7 @@ function DataTablePage({ module, rows, loading, canWrite, onAdd, onEdit, onDelet
   const [query, setQuery] = useState('');
   const [showAllColumns, setShowAllColumns] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [kartu, setKartu] = useState(null); // karyawan yang kartunya dibuka
 
   const pageSize = 20;
 
@@ -698,7 +700,12 @@ const alignOf = (col) => {
                 : undefined)
           }}
         >
-          {col.startsWith('#') ? virtualValue(col, row.data, startIndex + ri + 1) : displayValue(row.data?.[col], col)}
+          {col.startsWith('#') ? virtualValue(col, row.data, startIndex + ri + 1)
+            : isKaryawanTable && /^(nama|nama karyawan)$/i.test(col.trim()) && String(row.data?.[col] ?? '').trim()
+              ? <button type="button" className="nama-link" title="Klik untuk melihat kartu karyawan" onClick={() => setKartu(row)}>{displayValue(row.data?.[col], col)}</button>
+            : isKaryawanTable && /^foto$/i.test(col.trim())
+              ? <span className={`foto-badge ${ambilKolom(row.data, 'Foto') ? '' : 'no'}`}>{ambilKolom(row.data, 'Foto') ? 'Ada foto' : 'Belum ada'}</span>
+            : displayValue(row.data?.[col], col)}
         </td>
       ))}
 
@@ -732,6 +739,8 @@ const alignOf = (col) => {
           </>
         )}
       </section>
+
+      {kartu && <FotoKartu row={kartu} canWrite={canWrite} onEdit={onEdit} onClose={() => setKartu(null)} />}
 
       {!canWrite && (
         <div className="permission-note">
