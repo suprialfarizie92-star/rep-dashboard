@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
 import { MODULES } from './modules.js';
+import { arrangeEmployee, virtualValue } from './employeeColumns.js';
 
 // Backup data ke Excel: semua menu (MODULES) ditambah data yang tidak punya menu sendiri.
 export const EXTRA = [
@@ -49,6 +50,13 @@ async function sheetOf(key, type) {
   if (type === 'app') {
     const rows = await pages(() => supabase.from('app_data').select('row_index,data').eq('module', key).order('row_index', { ascending: true }));
     const head = [...new Set(rows.flatMap(r => Object.keys(r.data || {})))];
+    if (key === 'Data_Karyawan' && head.length) {
+      // Data Karyawan: urutan dan judul kolom sama dengan tampilan website; kolom tanggal diberi format dd/mm/yyyy.
+      const cols = arrangeEmployee(head);
+      const dateCol = cols.map(c => !c.startsWith('#') && /tanggal|tgl|kontrak|simpol|simper|authority|escorting|highrisk|powertools|berlaku|resign/i.test(c));
+      const aoa = [cols.map(c => cols.labels[c] ?? c), ...rows.map((r, i) => cols.map(c => (c.startsWith('#') ? virtualValue(c, r.data, i + 1) : cell(r.data?.[c]))))];
+      return { n: rows.length, aoa, dateCol };
+    }
     return { n: rows.length, aoa: head.length ? [head, ...rows.map(r => head.map(h => cell(r.data?.[h])))] : [['Tidak ada data']] };
   }
   if (type === 'private') {
@@ -75,7 +83,18 @@ export async function exportBackup(selected, { full = false, onProgress } = {}) 
     used.add(name);
     try {
       const r = await sheetOf(key, type);
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(r.aoa), name);
+      const ws = XLSX.utils.aoa_to_sheet(r.aoa);
+      if (r.dateCol) {
+        // Tanggal disimpan sebagai angka tanggal Excel dengan format dd/mm/yyyy.
+        r.aoa.slice(1).forEach((row, ri) => row.forEach((v, ci) => {
+          if (!r.dateCol[ci]) return;
+          const sn = typeof v === 'number' && v > 20000 && v < 80000 ? v : (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? Math.round(Date.UTC(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)) / 86400000) + 25569 : null);
+          const c = ws[XLSX.utils.encode_cell({ r: ri + 1, c: ci })];
+          if (sn !== null && c) { c.t = 'n'; c.v = sn; c.z = 'dd/mm/yyyy'; delete c.w; }
+        }));
+        ws['!cols'] = r.aoa[0].map(h => ({ wch: Math.min(Math.max(String(h).length + 4, 12), 36) }));
+      }
+      XLSX.utils.book_append_sheet(wb, ws, name);
       info.push([name, label, r.n, 'OK']);
     } catch (e) {
       failed.push(`${label}: ${e.message}`);

@@ -82,8 +82,7 @@ function Columns({ items, max, base = 0 }) {
   })}</div>;
 }
 
-function Tbl({ cols, rows: rowsIn, onRow, limit0 = 25, empty }) {
-  const [n, setN] = useState(limit0);
+function Tbl({ cols, rows: rowsIn, onRow, empty }) { // semua baris tampil, tabel menggulir otomatis
   const [sk, setSk] = useState(null); // { h: judul kolom, dir: 1 naik | -1 turun }
   const rows = useMemo(() => {
     const c = sk && cols.find(x => x.h === sk.h);
@@ -97,13 +96,12 @@ function Tbl({ cols, rows: rowsIn, onRow, limit0 = 25, empty }) {
       <table className="ttable">
         <thead><tr>{cols.map(c => <th key={c.h} className={c.num ? 'num' : ''} aria-sort={c.sort && sk?.h === c.h ? (sk.dir === 1 ? 'ascending' : 'descending') : undefined}>
           {c.sort ? <button type="button" onClick={() => klik(c.h)} title="Klik untuk mengurutkan" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textTransform: 'inherit', letterSpacing: 'inherit' }}>{c.h} {sk?.h === c.h ? (sk.dir === 1 ? '▲' : '▼') : '↕'}</button> : c.h}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, n).map(r => (
+        <tbody>{rows.map(r => (
           <tr key={r.k} className={onRow ? 'trow' : ''} onClick={onRow ? () => onRow(r) : undefined}>{cols.map(c => <td key={c.h} className={c.num ? 'num' : ''}>{c.r(r)}</td>)}</tr>
         ))}</tbody>
       </table>
       {!rows.length && <div className="no-results">{empty || 'Tidak ada data yang cocok dengan filter ini.'}</div>}
     </div>
-    {rows.length > n && <div className="more"><button type="button" className="btn light" onClick={() => setN(n + 25)}>Tampilkan lebih banyak ({rows.length - n} lagi)</button></div>}
   </>;
 }
 

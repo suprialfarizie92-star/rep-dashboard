@@ -18,6 +18,7 @@ import { licenseExpiringPeople } from './utils.js';
 import InputData from './InputData.jsx';
 import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
 import { backupReminder } from './backup.js';
+import { arrangeEmployee, virtualValue } from './employeeColumns.js';
 import { PAGES } from './Pages.jsx';
 import KandidatForm, { REK, splitRek } from './KandidatForm.jsx';
 
@@ -40,8 +41,15 @@ function splitEmployeeRecord(record) {
   return { publicData, privateData };
 }
 
+// Tanggal dari Excel (objek Date) diubah ke YYYY-MM-DD memakai jam lokal. toISOString() memakai UTC dan membuat tanggal
+// mundur 1 hari di zona waktu UTC+7 sampai UTC+9 (23 Des menjadi 22 Des). Ditambah 12 jam supaya aman dari selisih detik/menit.
+function dateIso(d) {
+  const t = new Date(d.getTime() + 12 * 3600 * 1000);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
 function excelSerialToDate(value) {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return dateIso(value);
   if (typeof value === 'number' && value > 20000 && value < 80000) {
     const date = new Date(Date.UTC(1899, 11, 30) + value * 86400000);
     return date.toISOString().slice(0, 10);
@@ -169,7 +177,7 @@ function parseWorkbookSheet(sheet, moduleKey) {
     headers.forEach((header, colIndex) => {
       if (kolomKosong[colIndex]) return;
       const value = row[colIndex];
-      data[header] = value instanceof Date ? value.toISOString().slice(0, 10) : (value === undefined ? null : value);
+      data[header] = value instanceof Date ? (Number.isNaN(value.getTime()) ? null : dateIso(value)) : (value === undefined ? null : value);
     });
     result.push({ row_index: startAt + index + 1, data });
   });
@@ -431,12 +439,8 @@ const tnaRealisasiOrder = [
 };
 
   if (moduleName === 'datakaryawan') {
-    // Kolom resign selalu paling kanan (setelah Foto), urutan: Tanggal Resign, Jenis Resign, Keterangan.
-    const tail = ['Tanggal Resign', 'Jenis Resign', 'Keterangan']
-      .map(findColumn)
-      .filter(Boolean);
-    const arranged = arrangeColumns(employeeColumnOrder);
-    return [...arranged.filter(col => !tail.includes(col)), ...tail];
+    // Urutan dan judul kolom mengikuti format laporan Data Karyawan (lihat employeeColumns.js).
+    return arrangeEmployee(dataColumns);
   }
 
   if (moduleName === 'dataunit') {
@@ -556,27 +560,15 @@ const alignOf = (col) => {
     );
   }, [rows, query, preset]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filtered.length / pageSize)
-  );
-
-  const safePage = Math.min(currentPage, totalPages);
-
-  const startIndex = (safePage - 1) * pageSize;
-
-  const pageRows = filtered.slice(
-    startIndex,
-    startIndex + pageSize
-  );
+  // Tanpa paginasi: semua baris ditampilkan, tabel menggulir otomatis
+  const totalPages = 1;
+  const safePage = 1;
+  const startIndex = 0;
+  const pageRows = filtered;
 
   const pageNumbers = [
     ...new Set([
-      1,
-      safePage - 1,
-      safePage,
-      safePage + 1,
-      totalPages
+      1
     ].filter(page => page >= 1 && page <= totalPages))
   ].sort((a, b) => a - b);
 
@@ -662,7 +654,9 @@ const alignOf = (col) => {
                   <tr>
                     {visibleColumns.map(col => (
   <th key={col} className="wrap-header" style={{ textAlign: alignOf(col) }}>
-  {col === 'NRP AMODI'
+  {columns.labels?.[col]
+    ? columns.labels[col]
+    : col === 'NRP AMODI'
     ? 'AMODI'
     : col === 'Induksi Pasca Cuti (referensi, tidak dihitung)'
       ? 'Induksi Pasca Cuti 1'
@@ -679,12 +673,12 @@ const alignOf = (col) => {
 
     
 <tbody>
-  {pageRows.map(row => (
+  {pageRows.map((row, ri) => (
     <tr key={row.id}>
       {visibleColumns.map(col => (
         <td
           key={col}
-          title={displayValue(row.data?.[col], col)}
+          title={col.startsWith('#') ? String(virtualValue(col, row.data, startIndex + ri + 1)) : displayValue(row.data?.[col], col)}
           style={{
             textAlign:
               alignOf(col) ??
@@ -696,7 +690,7 @@ const alignOf = (col) => {
                 : undefined)
           }}
         >
-          {displayValue(row.data?.[col], col)}
+          {col.startsWith('#') ? virtualValue(col, row.data, startIndex + ri + 1) : displayValue(row.data?.[col], col)}
         </td>
       ))}
 
@@ -724,51 +718,9 @@ const alignOf = (col) => {
             </div>
 
             <div className="table-footer">
-              Menampilkan {filtered.length === 0 ? 0 : startIndex + 1}
-              {'–'}
-              {Math.min(startIndex + pageSize, filtered.length)}
-              {' '}dari {filtered.length.toLocaleString('id-ID')} baris
-              <span>20 baris per halaman</span>
+              Menampilkan semua {filtered.length.toLocaleString('id-ID')} baris
+              <span>gulir untuk melihat lainnya</span>
             </div>
-
-            
-            
-            {filtered.length > 0 && (
-              <div className="pagination">
-                <button
-                  className="btn light"
-                  disabled={safePage === 1}
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                >
-                  &laquo; Sebelumnya
-                </button>
-
-                <div className="pagination-pages">
-                  {pageNumbers.map((page, index) => (
-                    <span className="pagination-item" key={page}>
-                      {index > 0 && page - pageNumbers[index - 1] > 1 && (
-                        <span className="pagination-dots">...</span>
-                      )}
-
-                      <button
-                        className={`btn ${safePage === page ? 'primary' : 'light'}`}
-                        onClick={() => setCurrentPage(page)}
-                      >
-                        {page}
-                      </button>
-                    </span>
-                  ))}
-                </div>
-
-                <button
-                  className="btn light"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                >
-                  Berikutnya &raquo;
-                </button>
-              </div>
-            )}
           </>
         )}
       </section>
@@ -837,6 +789,7 @@ function AppUtama() {
   const [importStatus, setImportStatus] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
   const fileInputRef = React.useRef(null);
+  const importOnlyRef = React.useRef(null); // null = semua sheet; daftar modul = hanya menu yang sedang dibuka
   const appearance = useAppearance();
 
   const isAdmin = profile?.role === 'admin';
@@ -1039,9 +992,27 @@ const loadModule = useCallback(async (moduleKey) => {
   const logout = async () => { await supabase.auth.signOut(); openModule('Dashboard'); setRows([]); };
 
 
-const openImport = () => fileInputRef.current?.click();
+const openImport = () => { importOnlyRef.current = null; fileInputRef.current?.click(); };
 
-const importWorkbook = async (file) => {
+// Menu apa memakai sheet apa. SHE_KK dan SHE_BMI sengaja tidak ikut: keduanya punya tombol impor sendiri per bulan.
+const PAGE_IMPORT = {
+  Data_Karyawan: ['Data_Karyawan'], Lisensi: ['Data_Karyawan'], Data_Unit: ['Data_Unit', 'Data_LV & Bus'], 'Data_LV & Bus': ['Data_Unit', 'Data_LV & Bus'],
+  Data_Kompetensi: ['Data_Kompetensi'], Data_ATR: ['Data_ATR'], Data_Resign: ['Data_Resign'], Data_Kontrak: ['Data_Kontrak', 'Data_Karyawan'],
+  Data_Kebutuhan: ['Data_Kebutuhan', 'Data_PICA'], Data_PICA: ['Data_Kebutuhan', 'Data_PICA'], Data_Rekrutmen: ['Data_Rekrutmen'], REKAP_SP: ['REKAP_SP'],
+  Rooster: ['Rooster'], Training: ['TNA_Plan', 'TNA_Realisasi'], TNA_Plan: ['TNA_Plan', 'TNA_Realisasi'], TNA_Realisasi: ['TNA_Plan', 'TNA_Realisasi'],
+  SMKP_Elemen: ['SMKP_Elemen', 'SMKP_Item', 'SMKP_Temuan'], SMKP_Item: ['SMKP_Elemen', 'SMKP_Item', 'SMKP_Temuan'], SMKP_Temuan: ['SMKP_Elemen', 'SMKP_Item', 'SMKP_Temuan'],
+  Laporan: MODULES.map(m => m[0]).filter(k => /^SHE_/.test(k) && k !== 'SHE_KK' && k !== 'SHE_BMI')
+};
+const openImportFor = () => {
+  const mods = PAGE_IMPORT[activeModule];
+  if (!mods || !isAdmin) return;
+  const names = mods.map(k => MODULES.find(m => m[0] === k)?.[1] || k).join(', ');
+  if (!window.confirm(`Perbarui data dari Excel: ${names}.\n\nPilih file Excel master yang punya sheet bernama ${mods.join(', ')}. Isi menu ini akan diganti dengan isi sheet tersebut (baris yang tidak ada di file ikut terhapus). Lanjutkan?`)) return;
+  importOnlyRef.current = mods;
+  fileInputRef.current?.click();
+};
+
+const importWorkbook = async (file, only = null) => {
   if (!file || !isAdmin) return;
 
   setImportBusy(true);
@@ -1057,7 +1028,7 @@ const importWorkbook = async (file) => {
     // Persiapkan dan validasi semua sheet sebelum mengubah database
     const preparedSheets = [];
 
-    for (const moduleKey of MODULES.map(m => m[0])) {
+    for (const moduleKey of MODULES.map(m => m[0]).filter(k => !only || only.includes(k))) {
       const sheet = workbook.Sheets[moduleKey];
 
       if (!sheet) continue;
@@ -1074,7 +1045,7 @@ const importWorkbook = async (file) => {
     }
 
     if (!preparedSheets.length) {
-      throw new Error('Tidak ditemukan sheet yang cocok dengan modul aplikasi.');
+      throw new Error(only ? `Sheet ${only.join(' / ')} tidak ditemukan di file ini. Pastikan nama sheet sama persis.` : 'Tidak ditemukan sheet yang cocok dengan modul aplikasi.');
     }
 
     let completed = 0;
@@ -1252,12 +1223,12 @@ const saveRecord = async (formData) => {
       })}</nav>
       <div className="sidebar-bottom"><button className={`nav-item ${activeModule==='Settings'?'active':''}`} onClick={()=>setActiveModule('Settings')}><Icon name="settings"/><span>Pengaturan</span></button><div className="database-status"><span className="pulse"/><div><strong>Database online</strong><small>Realtime connected</small></div></div><div className="user-mini"><div className="avatar">{(profile.display_name||profile.username||'U').slice(0,1).toUpperCase()}</div><div className="user-mini-text"><strong>{profile.display_name || profile.username}</strong><small>{String(profile.role || 'viewer').toUpperCase()}</small></div><button title="Keluar" onClick={logout}><Icon name="logout" size={17}/></button></div></div>
     </aside>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>PT. RYAN EKA PRATAMA</span><b>/</b><strong>{activeModule==='Settings'?'Pengaturan':curNav?.label || activeModule}</strong></div><div className="topbar-right"><span className="secure-label"><Icon name="lock" size={14}/> INTERNAL</span>{activeModule!=='Settings' && <button className="icon-btn refresh-btn" title="Muat ulang" aria-label="Muat ulang" onClick={()=>['Dashboard','Training','Lisensi','Rooster','SMKP_Elemen','Laporan'].includes(activeModule)?loadOverview():loadModule(activeModule)}><Icon name="refresh" size={17}/></button>}<ModeToggle appearance={appearance}/><button className={`icon-btn ${activeModule==='Settings'?'active':''}`} title="Pengaturan" aria-label="Pengaturan" onClick={()=>setActiveModule('Settings')}><Icon name="settings" size={17}/></button><div className="top-avatar">{(profile.display_name||'U').slice(0,1).toUpperCase()}</div></div></header>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>PT. RYAN EKA PRATAMA</span><b>/</b><strong>{activeModule==='Settings'?'Pengaturan':curNav?.label || activeModule}</strong></div><div className="topbar-right"><span className="secure-label"><Icon name="lock" size={14}/> INTERNAL</span>{activeModule!=='Settings' && <button className="icon-btn refresh-btn" title="Muat ulang" aria-label="Muat ulang" onClick={()=>['Dashboard','Training','Lisensi','Rooster','SMKP_Elemen','Laporan'].includes(activeModule)?loadOverview():loadModule(activeModule)}><Icon name="refresh" size={17}/></button>}{isAdmin && PAGE_IMPORT[activeModule] && <button type="button" className="btn light mini" title="Perbarui data menu ini dari file Excel" onClick={openImportFor} disabled={importBusy}><Icon name="upload" size={14}/> Perbarui dari Excel</button>}<ModeToggle appearance={appearance}/><button className={`icon-btn ${activeModule==='Settings'?'active':''}`} title="Pengaturan" aria-label="Pengaturan" onClick={()=>setActiveModule('Settings')}><Icon name="settings" size={17}/></button><div className="top-avatar">{(profile.display_name||'U').slice(0,1).toUpperCase()}</div></div></header>
       {activeModule!=='Settings' && curNav?.modules.length>1 && !(PAGES[activeModule] && !moduleFilter?.raw) && <div className="module-tabs" role="tablist">{curNav.modules.filter(k=>k==='Training'||isAdmin||permissions.some(p=>p.module_key===k&&p.can_read)).map(k=><button key={k} type="button" role="tab" aria-selected={activeModule===k} className={`module-tab ${activeModule===k?'active':''}`} onClick={()=>openModule(k,null,curNav.id)}>{TAB_LABEL[k]||MODULES.find(m=>m[0]===k)?.[1]||k}</button>)}</div>}
       {activeModule==='Input' ? <InputData key={inputRow?.id||'new'} canPrivate={canEditPrivate} isAdmin={isAdmin} initialRow={inputRow} split={splitEmployeeRecord} toDate={excelSerialToDate} onImport={openImport} onSaved={loadOverview}/> : activeModule==='Settings' ? <SettingsPage appearance={appearance} isAdmin={isAdmin} profile={profile} onNotice={setNotice} onExportAll={exportAllData} exportBusy={exportBusy}/> : activeModule==='Tes' ? <TesHR data={overviewData} onChanged={loadOverview}/> : activeModule==='Laporan' ? <Laporan data={overviewData} loading={overviewLoading} canPrivate={canEditPrivate} canWrite={isAdmin||permissions.some(p=>p.module_key==='SHE_Statistik'&&p.can_write)} canHealth={isAdmin||canEditPrivate||permissions.some(p=>p.module_key==='SHE_KK'&&p.can_read)} canHealthWrite={isAdmin||canEditPrivate||permissions.some(p=>p.module_key==='SHE_KK'&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='SMKP_Elemen' ? <Smkp data={overviewData} loading={overviewLoading} isAdmin={isAdmin} canWrite={isAdmin||permissions.some(p=>p.module_key==='SMKP_Temuan'&&p.can_write)} canAudit={isAdmin||permissions.some(p=>p.module_key==='SMKP_Item'&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='Rooster' ? <Rooster data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>(p.module_key==='Rooster'||p.module_key==='Data_Karyawan')&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='Lisensi' ? <Lisensi data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Karyawan'&&p.can_write)} preset={moduleFilter} onRefresh={loadOverview} onOpen={openModule}/> : activeModule==='Training' ? <Training data={overviewData} loading={overviewLoading} onRefresh={loadOverview} onOpen={openModule}/> : activeModule==='Dashboard' ? <Dashboard data={overviewData} loading={overviewLoading} hasData={overviewData.length>0} isAdmin={isAdmin} onImport={openImport} onRefresh={loadOverview} onOpen={openModule}/> : (PAGES[activeModule] && !moduleFilter?.raw) ? React.createElement(PAGES[activeModule], { data: overviewData, loading: overviewLoading, onRefresh: loadOverview, onOpen: openModule, onInput: () => { setInputRow(null); openModule('Input', null, 'input'); }, canPrivate: canEditPrivate, canWrite: isAdmin || permissions.some(p => p.module_key === REK && p.can_write), canWriteATR: isAdmin || permissions.some(p => p.module_key === 'Data_ATR' && p.can_write), onAddKandidat: () => setKandidat({ rowIndex: null }), canWriteUnit: isAdmin || permissions.some(p => UNIT_MODULES.includes(p.module_key) && p.can_write), onAddUnit: () => setUnitForm({ row: null, module: activeModule }), onEditKandidat: ri => setKandidat({ rowIndex: ri }) }) : <DataTablePage module={activeModule} rows={rows} loading={loading} canWrite={activeCanWrite} onAdd={openAddModal} onEdit={openEditModal} onDelete={deleteRecord} preset={moduleFilter} onClearPreset={()=>setModuleFilter(null)}/>}
       <footer className="app-footer"><span>PT. RYAN EKA PRATAMA • SITE BONTANG</span><span>VERSI 1.1.0 <i/> PROTECTED WORKSPACE</span></footer>
     </main>
-    <input ref={fileInputRef} className="hidden" type="file" accept=".xlsx,.xls" onChange={e=>importWorkbook(e.target.files?.[0])}/>
+    <input ref={fileInputRef} className="hidden" type="file" accept=".xlsx,.xls" onChange={e=>{ const only = importOnlyRef.current; importOnlyRef.current = null; importWorkbook(e.target.files?.[0], only); }}/>
     {importBusy && <div className="modal-backdrop"><div className="progress-modal"><div className="spinner"/><strong>Memproses workbook</strong><p>{importStatus}</p><small>Jangan tutup halaman selama proses impor berlangsung.</small></div></div>}
     {importStatus && !importBusy && <div className="import-status"><div><strong>Status impor</strong><span>{importStatus}</span></div><button onClick={()=>setImportStatus('')}><Icon name="close" size={15}/></button></div>}
     {kandidat && <KandidatForm key={kandidat.rowIndex ?? 'baru'} rowIndex={kandidat.rowIndex} data={overviewData} canPrivate={canEditPrivate} onClose={()=>setKandidat(null)} onSaved={async()=>{ await loadOverview(); if (activeModule === REK) await loadModule(REK); }}/>}
