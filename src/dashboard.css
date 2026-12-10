@@ -265,3 +265,27 @@
 /* Kotak pilihan filter menu di Riwayat */
 .rw-select { height:34px; padding:0 30px 0 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--text-2); font:inherit; font-size:.6875rem; font-weight:600; cursor:pointer; }
 .rw-select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+/* Lonceng pengingat masa berlaku */
+.pg-bell { position:relative; }
+.pg-badge { position:absolute; top:-3px; right:-3px; min-width:16px; height:16px; padding:0 4px; border-radius:99px; background:#dc2626; color:#fff; font-size:.5625rem; font-weight:800; display:grid; place-items:center; line-height:1; }
+.pg-pop { position:fixed; z-index:80; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:0 20px 50px rgba(0,0,0,.28); display:flex; flex-direction:column; max-height:min(560px, calc(100vh - 80px)); color:var(--text-2); font-size:.6875rem; }
+.pg-head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 14px 4px; }
+.pg-head strong { font-size:.8125rem; color:var(--text); }
+.pg-win { display:inline-flex; gap:2px; background:var(--surface-2); border-radius:8px; padding:2px; }
+.pg-win button { border:0; background:none; font:inherit; font-size:.625rem; font-weight:700; padding:3px 7px; border-radius:6px; cursor:pointer; color:var(--muted); }
+.pg-win button.on { background:var(--surface); color:var(--accent-ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+.pg-sum { margin:0; padding:2px 14px 8px; color:var(--muted); font-size:.625rem; }
+.pg-body { overflow:auto; padding:0 14px 12px; display:flex; flex-direction:column; gap:12px; }
+.pg-gh { display:flex; justify-content:space-between; align-items:baseline; border-bottom:1px solid var(--line-soft); padding-bottom:4px; margin-bottom:4px; }
+.pg-gh strong { color:var(--text); }
+.pg-gh b.warn { color:#dc2626; }
+.pg-body ul { list-style:none; margin:0; padding:0; }
+.pg-body li { display:flex; justify-content:space-between; gap:10px; padding:4px 0; }
+.pg-n { display:flex; flex-direction:column; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:var(--text-2); }
+.pg-n em { font-style:normal; font-weight:500; color:var(--muted); font-size:.5875rem; }
+.pg-s { white-space:nowrap; font-weight:700; color:var(--muted); }
+.pg-s.warn { color:#d97706; } .pg-s.bad { color:#dc2626; }
+.pg-none, .pg-more { margin:2px 0; color:var(--muted); font-size:.625rem; }
+.pg-go { border:0; background:none; color:var(--accent-ink); font:inherit; font-weight:700; cursor:pointer; padding:2px 0; }
+.pg-go:hover { text-decoration:underline; }
