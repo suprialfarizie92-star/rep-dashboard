@@ -86,6 +86,34 @@ function displayValue(value, key = '') {
   return String(value);
 }
 
+// Impor Data Karyawan: isian yang tidak ada di Excel (kolom yang tidak ada di file, atau Foto hasil unggahan) tidak boleh hilang.
+// Baris dicocokkan lewat AMODI (atau NRP), bukan nomor baris, supaya aman bila urutan di Excel berubah.
+const FOTO_UNGGAH = /^[A-Za-z0-9_-]+\.jpg$/;
+async function pertahankanIsianAplikasi(moduleKey, records) {
+  if (moduleKey !== 'Data_Karyawan') return 0;
+  const { data: lama, error } = await supabase.from('app_data').select('row_index,data').eq('module', moduleKey).range(0, 4999);
+  if (error) throw new Error(`${moduleKey}: gagal membaca data lama untuk dipertahankan. ${error.message}`);
+  const idOf = (d, re) => { const k = Object.keys(d || {}).find(x => re.test(String(x).trim())); const v = k === undefined ? '' : String(d[k] ?? '').trim().toUpperCase(); return v; };
+  const petaA = new Map(); const petaN = new Map();
+  (lama || []).forEach(r => { const a = idOf(r.data, /^(amodi|nrp amodi)$/i); const n = idOf(r.data, /^nrp$/i); if (a) petaA.set(a, r.data); if (n) petaN.set(n, r.data); });
+  let jumlah = 0;
+  records.forEach(rec => {
+    const a = idOf(rec.data, /^(amodi|nrp amodi)$/i); const n = idOf(rec.data, /^nrp$/i);
+    const lm = (a && petaA.get(a)) || (n && petaN.get(n));
+    if (!lm) return;
+    const peta = Object.fromEntries(Object.keys(rec.data).map(k => [String(k).trim().toLowerCase(), k]));
+    let ubah = false;
+    Object.entries(lm).forEach(([k, v]) => {
+      const kk = String(k).trim().toLowerCase();
+      const kunciBaru = peta[kk];
+      if (kunciBaru === undefined) { if (v !== '' && v != null) { rec.data[k] = v; ubah = true; } } // kolom tidak ada di Excel
+      else if (kk === 'foto' && (rec.data[kunciBaru] === '' || rec.data[kunciBaru] == null) && FOTO_UNGGAH.test(String(v).trim())) { rec.data[kunciBaru] = v; ubah = true; }
+    });
+    if (ubah) jumlah += 1;
+  });
+  return jumlah;
+}
+
 // Teks sel yang dipakai filter kolom (sama dengan yang terlihat di tabel).
 function kolomTeks(row, col) {
   if (col.startsWith('#')) { const v = virtualValue(col, row.data, 0); return v === '' || v === null || v === undefined ? '—' : String(v); }
@@ -1124,6 +1152,7 @@ const importWorkbook = async (file, only = null) => {
     if (snap.error) throw new Error(`Snapshot data lama gagal dibuat (${snap.error.message}). Impor dibatalkan agar data lama aman.`);
 
     let completed = 0;
+    let dipertahankan = 0;
 
     for (const { moduleKey, parsed } of preparedSheets) {
       setImportStatus(
@@ -1137,6 +1166,9 @@ const importWorkbook = async (file, only = null) => {
         row_index: record.row_index,
         data: isRek ? splitRek(record.data).pub : record.data
       }));
+
+      // Jaga isian yang hanya ada di aplikasi (mis. foto unggahan) agar tidak tertimpa
+      dipertahankan += await pertahankanIsianAplikasi(moduleKey, records);
 
       // Simpan data baru terlebih dahulu
       for (let i = 0; i < records.length; i += 100) {
@@ -1183,7 +1215,7 @@ const importWorkbook = async (file, only = null) => {
     }
 
     setImportStatus(`Impor selesai. ${completed} sheet berhasil diproses.`);
-    setNotice(`Impor workbook berhasil: ${completed} sheet diproses.`);
+    setNotice(`Impor workbook berhasil: ${completed} sheet diproses.${dipertahankan ? ` Isian yang tidak ada di Excel (mis. foto) dipertahankan untuk ${dipertahankan} karyawan.` : ''}`);
 
     await loadOverview();
 
