@@ -5,12 +5,17 @@ import { supabase } from './supabase';
 const fmt = t => new Date(t).toLocaleString('id-ID', { timeZone: 'Asia/Makassar', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const AKSI = { INSERT: 'Tambah', UPDATE: 'Ubah', DELETE: 'Hapus' };
 const ringkas = (o, max = 90) => { const s = Object.entries(o || {}).map(([k, v]) => `${k}: ${v === null || v === '' ? '(kosong)' : v}`).join('; '); return s.length > max ? `${s.slice(0, max)}…` : s; };
-const namaOf = (d, prefer = ['Nama', 'NAMA', 'Nama Karyawan', 'CN Unit', 'Nama Kandidat']) => { for (const k of prefer) if (d && d[k]) return String(d[k]); return ''; };
+const namaOf = d => {
+  if (!d) return '';
+  const k = Object.keys(d).find(x => /^(nama|nama karyawan|nama kandidat|cn unit|equipment|jabatan)$/i.test(String(x).trim()) && String(d[x] ?? '').trim());
+  return k === undefined ? '' : String(d[k]).trim();
+};
 
 export default function RiwayatPanel({ onNotice }) {
   const [snaps, setSnaps] = useState([]);
   const [logs, setLogs] = useState([]);
   const [users, setUsers] = useState({});
+  const [nama, setNama] = useState({}); // 'modul|baris' -> nama dari data sekarang
   const [modul, setModul] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -26,6 +31,12 @@ export default function RiwayatPanel({ onNotice }) {
     if (s.error || l.error) setErr((s.error || l.error).message);
     setSnaps(s.data || []); setLogs(l.data || []);
     setUsers(Object.fromEntries((p.data || []).map(x => [x.user_id, x.display_name || x.username || 'Pengguna'])));
+    // Perubahan hanya menyimpan kolom yang berubah, jadi nama diambil dari data sekarang (atau catatan lama bila baris sudah dihapus).
+    const mods = [...new Set((l.data || []).filter(x => x.tabel === 'app_data' && x.module).map(x => x.module))];
+    if (mods.length) {
+      const d = await supabase.from('app_data').select('module,row_index,data').in('module', mods).range(0, 4999);
+      setNama(Object.fromEntries((d.data || []).map(r => [`${r.module}|${r.row_index}`, namaOf(r.data)])));
+    } else setNama({});
     setLoading(false);
   }, []);
   useEffect(() => { muat(); }, [muat]);
@@ -58,7 +69,7 @@ export default function RiwayatPanel({ onNotice }) {
       <h3>Riwayat perubahan data</h3>
       <p className="subtle">200 perubahan terakhir: siapa mengubah apa dan kapan. Untuk perubahan, hanya kolom yang berubah yang dicatat. Impor Excel tanpa perubahan isi tidak dicatat.</p>
       <div style={{ margin: '8px 0 12px' }}>
-        <select value={modul} onChange={e => setModul(e.target.value)} aria-label="Filter menu">
+        <select className="rw-select" value={modul} onChange={e => setModul(e.target.value)} aria-label="Filter menu">
           <option value="">Semua menu</option>{daftarModul.map(m => <option key={m} value={m}>{m}</option>)}
         </select>{' '}<button type="button" className="btn light mini" onClick={muat}>Muat ulang</button>
       </div>
@@ -66,7 +77,7 @@ export default function RiwayatPanel({ onNotice }) {
         <div className="tr-scroll" style={{ maxHeight: 460 }}><table className="ttable"><thead><tr><th>Waktu</th><th>Oleh</th><th>Menu</th><th>Aksi</th><th>Data</th><th>Sebelum</th><th>Sesudah</th></tr></thead>
           <tbody>{tampil.map(x => { const d = x.data_baru || x.data_lama; return <tr key={x.id}>
             <td>{fmt(x.waktu)}</td><td>{users[x.user_id] || '—'}</td><td>{x.module}{x.tabel === 'app_private_data' ? ' (privat)' : ''}</td><td>{AKSI[x.aksi] || x.aksi}</td>
-            <td>{namaOf(d) || `Baris ${x.row_index}`}</td>
+            <td>{(nama[`${x.module}|${x.row_index}`] || namaOf(x.data_lama) || namaOf(x.data_baru)) || '—'} <small style={{ color: 'var(--muted)' }}>baris {x.row_index}</small></td>
             <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{x.aksi === 'UPDATE' ? ringkas(x.data_lama) : x.aksi === 'DELETE' ? 'Data dihapus' : '—'}</td>
             <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{x.aksi === 'UPDATE' ? ringkas(x.data_baru) : x.aksi === 'INSERT' ? 'Data baru' : '—'}</td></tr>; })}</tbody></table></div>}
     </section>

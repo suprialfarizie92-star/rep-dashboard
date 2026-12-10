@@ -261,3 +261,7 @@
 .fm-hasil { border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--surface-2); }
 .fm-hasil ul { margin:4px 0 0 16px; padding:0; font-size:.6875rem; }
 @media (prefers-color-scheme: dark) { .fm-ok { color:#4ade80; } .fm-warn { color:#fbbf24; } .fm-bad { color:#f87171; } }
+
+/* Kotak pilihan filter menu di Riwayat */
+.rw-select { height:34px; padding:0 30px 0 12px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--text-2); font:inherit; font-size:.6875rem; font-weight:600; cursor:pointer; }
+.rw-select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }

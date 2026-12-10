@@ -116,9 +116,9 @@ async function pertahankanIsianAplikasi(moduleKey, records) {
 }
 
 // Teks sel yang dipakai filter kolom (sama dengan yang terlihat di tabel).
-function kolomTeks(row, col) {
+function kolomTeks(row, col, foto = false) {
   if (col.startsWith('#')) { const v = virtualValue(col, row.data, 0); return v === '' || v === null || v === undefined ? '—' : String(v); }
-  if (/^foto$/i.test(col.trim())) return ambilKolom(row.data, 'Foto') ? 'Ada foto' : 'Belum ada';
+  if (foto && /^foto$/i.test(col.trim())) return ambilKolom(row.data, 'Foto') ? 'Ada foto' : 'Belum ada';
   return displayValue(row.data?.[col], col);
 }
 
@@ -606,7 +606,7 @@ const alignOf = (col) => {
     const q = query.trim().toLowerCase();
     let base = baseRows;
     const aktif = Object.keys(colFilters).filter(c => colFilters[c]?.length).map(c => [c, new Set(colFilters[c])]);
-    if (aktif.length) base = base.filter(row => aktif.every(([c, st]) => st.has(kolomTeks(row, c))));
+    if (aktif.length) base = base.filter(row => aktif.every(([c, st]) => st.has(kolomTeks(row, c, isKaryawanTable))));
 
     if (!q) return base;
 
@@ -622,8 +622,8 @@ const alignOf = (col) => {
     const lain = Object.keys(colFilters).filter(c => c !== col && colFilters[c]?.length).map(c => [c, new Set(colFilters[c])]);
     const peta = new Map();
     baseRows.forEach(row => {
-      if (!lain.every(([c, st]) => st.has(kolomTeks(row, c)))) return;
-      const t = kolomTeks(row, col);
+      if (!lain.every(([c, st]) => st.has(kolomTeks(row, c, isKaryawanTable)))) return;
+      const t = kolomTeks(row, col, isKaryawanTable);
       peta.set(t, (peta.get(t) || 0) + 1);
     });
     return [...peta].map(([value, count]) => ({ value, count })).sort(urutNilai);
@@ -756,7 +756,7 @@ const alignOf = (col) => {
         : col === 'Kolom_27'
           ? 'Induksi Pasca Cuti 3'
           : col}
-  {isKaryawanTable && col !== '#no' && <ColumnFilter label={labelKolom(col)} getOptions={() => optionsFor(col)} selected={colFilters[col] || []} onChange={vals => setFilter(col, vals)} />}
+  {col !== '#no' && <ColumnFilter label={labelKolom(col)} getOptions={() => optionsFor(col)} selected={colFilters[col] || []} onChange={vals => setFilter(col, vals)} />}
   </span>
 </th>
 ))}
