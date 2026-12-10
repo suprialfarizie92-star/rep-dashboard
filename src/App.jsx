@@ -20,6 +20,7 @@ import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
 import { backupReminder } from './backup.js';
 import FotoKartu, { ambil as ambilKolom } from './FotoKartu.jsx';
 import ColumnFilter, { urutNilai } from './ColumnFilter.jsx';
+import FotoMassal from './FotoMassal.jsx';
 import { arrangeEmployee, virtualValue } from './employeeColumns.js';
 import { PAGES } from './Pages.jsx';
 import KandidatForm, { REK, splitRek } from './KandidatForm.jsx';
@@ -262,6 +263,7 @@ function DataTablePage({ module, rows, loading, canWrite, onAdd, onEdit, onDelet
   const [currentPage, setCurrentPage] = useState(1);
   const [kartu, setKartu] = useState(null); // karyawan yang kartunya dibuka
   const [colFilters, setColFilters] = useState({}); // { kolom: [nilai yang dipilih] }
+  const [fotoMassal, setFotoMassal] = useState(false);
 
   const pageSize = 20;
 
@@ -656,6 +658,11 @@ const alignOf = (col) => {
         </div>
 
         <div className="module-actions">
+          {canWrite && module === 'Data_Karyawan' && (
+            <button className="btn light" onClick={() => setFotoMassal(true)}>
+              <Icon name="upload" size={16}/> Unggah Foto Massal
+            </button>
+          )}
           {canWrite && (
             <button className="btn primary" onClick={onAdd}>
               <Icon name="plus" size={16}/> Tambah Data
@@ -815,6 +822,8 @@ const alignOf = (col) => {
           </>
         )}
       </section>
+
+      {fotoMassal && <FotoMassal rows={rows} onClose={() => setFotoMassal(false)} />}
 
       {kartu && <FotoKartu row={kartu} canWrite={canWrite} onEdit={onEdit} onClose={() => setKartu(null)} />}
 

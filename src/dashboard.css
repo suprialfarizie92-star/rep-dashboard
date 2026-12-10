@@ -247,3 +247,17 @@
 .cf-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cf-chip button { border:0; background:none; color:inherit; cursor:pointer; font-size:.875rem; line-height:1; padding:0 4px; }
 .cf-clear { border:0; background:none; color:var(--accent-ink); font:inherit; font-weight:700; cursor:pointer; }
+
+/* Unggah foto massal */
+.fm-modal { width:min(760px, calc(100vw - 24px)); max-height:calc(100vh - 32px); display:flex; flex-direction:column; }
+.fm-body { padding:6px 22px 14px; overflow:auto; display:flex; flex-direction:column; gap:10px; font-size:.75rem; }
+.fm-body code { background:var(--surface-2); padding:1px 5px; border-radius:4px; }
+.fm-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.fm-check { display:inline-flex; align-items:center; gap:6px; font-size:.6875rem; }
+.fm-tag { font-size:.5625rem; font-weight:700; padding:2px 8px; border-radius:99px; white-space:nowrap; }
+.fm-ok { background:color-mix(in srgb, #16a34a 16%, transparent); color:#15803d; }
+.fm-warn { background:color-mix(in srgb, #d97706 16%, transparent); color:#b45309; }
+.fm-bad { background:color-mix(in srgb, #dc2626 14%, transparent); color:#b91c1c; }
+.fm-hasil { border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--surface-2); }
+.fm-hasil ul { margin:4px 0 0 16px; padding:0; font-size:.6875rem; }
+@media (prefers-color-scheme: dark) { .fm-ok { color:#4ade80; } .fm-warn { color:#fbbf24; } .fm-bad { color:#f87171; } }
