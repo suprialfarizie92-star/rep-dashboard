@@ -1,0 +1,74 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase } from './supabase';
+
+// Pengaturan > Riwayat: snapshot otomatis sebelum impor Excel (bisa dipulihkan) dan catatan perubahan data (audit log).
+const fmt = t => new Date(t).toLocaleString('id-ID', { timeZone: 'Asia/Makassar', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const AKSI = { INSERT: 'Tambah', UPDATE: 'Ubah', DELETE: 'Hapus' };
+const ringkas = (o, max = 90) => { const s = Object.entries(o || {}).map(([k, v]) => `${k}: ${v === null || v === '' ? '(kosong)' : v}`).join('; '); return s.length > max ? `${s.slice(0, max)}…` : s; };
+const namaOf = (d, prefer = ['Nama', 'NAMA', 'Nama Karyawan', 'CN Unit', 'Nama Kandidat']) => { for (const k of prefer) if (d && d[k]) return String(d[k]); return ''; };
+
+export default function RiwayatPanel({ onNotice }) {
+  const [snaps, setSnaps] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [users, setUsers] = useState({});
+  const [modul, setModul] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const muat = useCallback(async () => {
+    setLoading(true); setErr('');
+    const [s, l, p] = await Promise.all([
+      supabase.from('snapshot_data').select('id,dibuat_at,dibuat_oleh,alasan,modul,jumlah_baris').order('dibuat_at', { ascending: false }).limit(30),
+      supabase.from('audit_log').select('id,waktu,user_id,tabel,module,row_index,aksi,data_lama,data_baru').order('id', { ascending: false }).limit(200),
+      supabase.from('profiles').select('user_id,display_name,username')
+    ]);
+    if (s.error || l.error) setErr((s.error || l.error).message);
+    setSnaps(s.data || []); setLogs(l.data || []);
+    setUsers(Object.fromEntries((p.data || []).map(x => [x.user_id, x.display_name || x.username || 'Pengguna'])));
+    setLoading(false);
+  }, []);
+  useEffect(() => { muat(); }, [muat]);
+
+  const daftarModul = useMemo(() => [...new Set(logs.map(x => x.module).filter(Boolean))].sort(), [logs]);
+  const tampil = useMemo(() => (modul ? logs.filter(x => x.module === modul) : logs), [logs, modul]);
+
+  const pulihkan = async s => {
+    if (busy) return;
+    if (!window.confirm(`Pulihkan data ke kondisi ${fmt(s.dibuat_at)}?\n\nMenu: ${s.modul.join(', ')}\nIsi menu tersebut diganti dengan isi snapshot (${s.jumlah_baris} baris). Kondisi sekarang disimpan otomatis dulu sebagai snapshot baru, jadi pemulihan ini bisa dibatalkan.`)) return;
+    setBusy(s.id);
+    const { error } = await supabase.rpc('pulihkan_snapshot', { p_id: s.id });
+    setBusy('');
+    if (error) { onNotice && onNotice(`Gagal memulihkan: ${error.message}`); return; }
+    onNotice && onNotice('Data berhasil dipulihkan. Muat ulang halaman menu untuk melihat hasilnya.');
+    muat();
+  };
+
+  return <div className="rw">
+    <section className="panel setting-block">
+      <h3>Snapshot sebelum impor Excel</h3>
+      <p className="subtle">Setiap kali memakai "Perbarui dari Excel", data lama disalin otomatis ke sini. 30 snapshot terakhir disimpan. Hanya admin yang bisa melihat dan memulihkan.</p>
+      {loading ? <p className="subtle">Memuat...</p> : err ? <p className="subtle" role="alert">Gagal memuat: {err}</p> : !snaps.length ? <p className="subtle">Belum ada snapshot. Snapshot pertama dibuat saat impor Excel berikutnya.</p> :
+        <div className="tr-scroll" style={{ maxHeight: 320 }}><table className="ttable"><thead><tr><th>Waktu</th><th>Oleh</th><th>Keterangan</th><th>Menu</th><th className="num">Baris</th><th /></tr></thead>
+          <tbody>{snaps.map(s => <tr key={s.id}><td>{fmt(s.dibuat_at)}</td><td>{users[s.dibuat_oleh] || '—'}</td><td>{s.alasan || '—'}</td><td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{s.modul.join(', ')}</td><td className="num">{s.jumlah_baris}</td>
+            <td><button type="button" className="btn light mini" disabled={!!busy} onClick={() => pulihkan(s)}>{busy === s.id ? 'Memulihkan...' : 'Pulihkan'}</button></td></tr>)}</tbody></table></div>}
+    </section>
+
+    <section className="panel setting-block" style={{ marginTop: 16 }}>
+      <h3>Riwayat perubahan data</h3>
+      <p className="subtle">200 perubahan terakhir: siapa mengubah apa dan kapan. Untuk perubahan, hanya kolom yang berubah yang dicatat. Impor Excel tanpa perubahan isi tidak dicatat.</p>
+      <div style={{ margin: '8px 0 12px' }}>
+        <select value={modul} onChange={e => setModul(e.target.value)} aria-label="Filter menu">
+          <option value="">Semua menu</option>{daftarModul.map(m => <option key={m} value={m}>{m}</option>)}
+        </select>{' '}<button type="button" className="btn light mini" onClick={muat}>Muat ulang</button>
+      </div>
+      {loading ? null : !tampil.length ? <p className="subtle">Belum ada perubahan tercatat.</p> :
+        <div className="tr-scroll" style={{ maxHeight: 460 }}><table className="ttable"><thead><tr><th>Waktu</th><th>Oleh</th><th>Menu</th><th>Aksi</th><th>Data</th><th>Sebelum</th><th>Sesudah</th></tr></thead>
+          <tbody>{tampil.map(x => { const d = x.data_baru || x.data_lama; return <tr key={x.id}>
+            <td>{fmt(x.waktu)}</td><td>{users[x.user_id] || '—'}</td><td>{x.module}{x.tabel === 'app_private_data' ? ' (privat)' : ''}</td><td>{AKSI[x.aksi] || x.aksi}</td>
+            <td>{namaOf(d) || `Baris ${x.row_index}`}</td>
+            <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{x.aksi === 'UPDATE' ? ringkas(x.data_lama) : x.aksi === 'DELETE' ? 'Data dihapus' : '—'}</td>
+            <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{x.aksi === 'UPDATE' ? ringkas(x.data_baru) : x.aksi === 'INSERT' ? 'Data baru' : '—'}</td></tr>; })}</tbody></table></div>}
+    </section>
+  </div>;
+}

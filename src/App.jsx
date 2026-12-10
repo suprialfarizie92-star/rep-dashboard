@@ -19,6 +19,7 @@ import InputData from './InputData.jsx';
 import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
 import { backupReminder } from './backup.js';
 import FotoKartu, { ambil as ambilKolom } from './FotoKartu.jsx';
+import ColumnFilter, { urutNilai } from './ColumnFilter.jsx';
 import { arrangeEmployee, virtualValue } from './employeeColumns.js';
 import { PAGES } from './Pages.jsx';
 import KandidatForm, { REK, splitRek } from './KandidatForm.jsx';
@@ -85,6 +86,12 @@ function displayValue(value, key = '') {
   return String(value);
 }
 
+// Teks sel yang dipakai filter kolom (sama dengan yang terlihat di tabel).
+function kolomTeks(row, col) {
+  if (col.startsWith('#')) { const v = virtualValue(col, row.data, 0); return v === '' || v === null || v === undefined ? '—' : String(v); }
+  if (/^foto$/i.test(col.trim())) return ambilKolom(row.data, 'Foto') ? 'Ada foto' : 'Belum ada';
+  return displayValue(row.data?.[col], col);
+}
 
 function makeHeaders(rows, moduleKey) {
   const specialTna =
@@ -226,6 +233,7 @@ function DataTablePage({ module, rows, loading, canWrite, onAdd, onEdit, onDelet
   const [showAllColumns, setShowAllColumns] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [kartu, setKartu] = useState(null); // karyawan yang kartunya dibuka
+  const [colFilters, setColFilters] = useState({}); // { kolom: [nilai yang dipilih] }
 
   const pageSize = 20;
 
@@ -233,6 +241,7 @@ function DataTablePage({ module, rows, loading, canWrite, onAdd, onEdit, onDelet
     setQuery('');
     setShowAllColumns(false);
     setCurrentPage(1);
+    setColFilters({});
   }, [module]);
 
   useEffect(() => { setCurrentPage(1); }, [preset]);
@@ -549,8 +558,7 @@ const alignOf = (col) => {
 };
 
   
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+  const baseRows = useMemo(() => {
     let base = preset ? rows.filter(row => preset.test(row.data || {})) : rows;
 
     // Data Karyawan: karyawan yang sudah resign (kolom Tanggal/Jenis Resign terisi) tidak ditampilkan di tabel ini.
@@ -561,6 +569,15 @@ const alignOf = (col) => {
       base = base.filter(row => !sudahResign(row));
     }
 
+    return base;
+  }, [rows, preset, module]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let base = baseRows;
+    const aktif = Object.keys(colFilters).filter(c => colFilters[c]?.length).map(c => [c, new Set(colFilters[c])]);
+    if (aktif.length) base = base.filter(row => aktif.every(([c, st]) => st.has(kolomTeks(row, c))));
+
     if (!q) return base;
 
     return base.filter(row =>
@@ -568,7 +585,22 @@ const alignOf = (col) => {
         `${key} ${displayValue(value, key)}`.toLowerCase().includes(q)
       )
     );
-  }, [rows, query, preset, module]);
+  }, [baseRows, query, colFilters]);
+
+  // Nilai yang bisa dipilih di filter satu kolom (mengikuti filter kolom lain, seperti di Excel).
+  const optionsFor = col => {
+    const lain = Object.keys(colFilters).filter(c => c !== col && colFilters[c]?.length).map(c => [c, new Set(colFilters[c])]);
+    const peta = new Map();
+    baseRows.forEach(row => {
+      if (!lain.every(([c, st]) => st.has(kolomTeks(row, c)))) return;
+      const t = kolomTeks(row, col);
+      peta.set(t, (peta.get(t) || 0) + 1);
+    });
+    return [...peta].map(([value, count]) => ({ value, count })).sort(urutNilai);
+  };
+  const labelKolom = col => columns.labels?.[col] || (col === 'NRP AMODI' ? 'AMODI' : col);
+  const setFilter = (col, vals) => setColFilters(cur => { const n = { ...cur }; if (vals.length) n[col] = vals; else delete n[col]; return n; });
+  const filterAktif = Object.keys(colFilters);
 
   // Tanpa paginasi: semua baris ditampilkan, tabel menggulir otomatis
   const totalPages = 1;
@@ -644,6 +676,19 @@ const alignOf = (col) => {
           </div>
         </div>
 
+        {filterAktif.length > 0 && (
+          <div className="cf-bar">
+            <span>Filter aktif:</span>
+            {filterAktif.map(c => (
+              <span className="cf-chip" key={c}>
+                <span>{labelKolom(c)}: {colFilters[c].map(v => (v === '—' ? '(Kosong)' : v)).join(', ')}</span>
+                <button type="button" onClick={() => setFilter(c, [])} aria-label={`Hapus filter ${labelKolom(c)}`}>×</button>
+              </span>
+            ))}
+            <button type="button" className="cf-clear" onClick={() => setColFilters({})}>Hapus semua filter</button>
+          </div>
+        )}
+
         {loading ? (
           <div className="loading-state">
             <div className="spinner"/>Memuat data...
@@ -664,6 +709,7 @@ const alignOf = (col) => {
                   <tr>
                     {visibleColumns.map(col => (
   <th key={col} className="wrap-header" style={{ textAlign: alignOf(col) }}>
+  <span className="th-in">
   {columns.labels?.[col]
     ? columns.labels[col]
     : col === 'NRP AMODI'
@@ -675,6 +721,8 @@ const alignOf = (col) => {
         : col === 'Kolom_27'
           ? 'Induksi Pasca Cuti 3'
           : col}
+  {isKaryawanTable && col !== '#no' && <ColumnFilter label={labelKolom(col)} getOptions={() => optionsFor(col)} selected={colFilters[col] || []} onChange={vals => setFilter(col, vals)} />}
+  </span>
 </th>
 ))}
                     {canWrite && <th className="action-head">AKSI</th>}
@@ -1069,6 +1117,11 @@ const importWorkbook = async (file, only = null) => {
     if (!preparedSheets.length) {
       throw new Error(only ? `Sheet ${only.join(' / ')} tidak ditemukan di file ini. Pastikan nama sheet sama persis.` : 'Tidak ditemukan sheet yang cocok dengan modul aplikasi.');
     }
+
+    // Simpan salinan data lama dulu. Kalau gagal, impor dibatalkan supaya data lama tetap aman.
+    setImportStatus('Menyimpan snapshot data lama...');
+    const snap = await supabase.rpc('buat_snapshot', { p_modul: preparedSheets.map(x => x.moduleKey), p_alasan: `Sebelum impor ${file.name}` });
+    if (snap.error) throw new Error(`Snapshot data lama gagal dibuat (${snap.error.message}). Impor dibatalkan agar data lama aman.`);
 
     let completed = 0;
 

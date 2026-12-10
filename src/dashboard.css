@@ -220,3 +220,30 @@
 /* Tombol Keluar di bilah atas: hanya tampil di layar HP (menu samping disembunyikan di HP) */
 .icon-btn.logout-top { display:none; }
 @media (max-width:720px) { .icon-btn.logout-top { display:inline-grid; place-items:center; } }
+
+/* Filter per kolom (tabel Data Karyawan) */
+.th-in { display:inline-flex; align-items:center; gap:4px; }
+.cf-btn { display:inline-flex; align-items:center; gap:2px; border:0; background:transparent; color:var(--muted); padding:2px 3px; border-radius:5px; cursor:pointer; line-height:1; opacity:.55; }
+.cf-btn:hover, .cf-btn[aria-expanded="true"] { opacity:1; background:var(--surface-2); color:var(--accent-ink); }
+.cf-btn.on { opacity:1; color:#fff; background:var(--accent); }
+.cf-btn b { font-size:.5rem; font-weight:800; }
+.cf-pop { position:fixed; z-index:80; background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 18px 44px rgba(0,0,0,.28); padding:10px; display:flex; flex-direction:column; gap:7px; max-height:min(420px, calc(100vh - 24px)); font-size:.6875rem; color:var(--text-2); text-transform:none; letter-spacing:normal; font-weight:500; white-space:normal; }
+.cf-head { display:flex; justify-content:space-between; align-items:center; }
+.cf-head strong { font-size:.75rem; color:var(--text); }
+.cf-x { border:0; background:none; font-size:1.125rem; line-height:1; cursor:pointer; color:var(--muted); }
+.cf-search { width:100%; height:32px; padding:0 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2); color:var(--text-2); font:inherit; }
+.cf-quick { display:flex; justify-content:space-between; gap:8px; }
+.cf-quick button { border:0; background:none; color:var(--accent-ink); font:inherit; font-weight:700; cursor:pointer; padding:0; }
+.cf-quick button:disabled { opacity:.4; cursor:default; }
+.cf-list { overflow:auto; min-height:60px; border:1px solid var(--line-soft); border-radius:8px; }
+.cf-item { display:flex; align-items:center; gap:8px; padding:6px 9px; cursor:pointer; }
+.cf-item:hover { background:var(--row-hover); }
+.cf-val { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cf-item em { font-style:normal; color:var(--muted); font-size:.625rem; }
+.cf-empty { margin:0; padding:12px; color:var(--muted); text-align:center; }
+.cf-foot { margin:0; color:var(--muted); font-size:.625rem; }
+.cf-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 16px; border-bottom:1px solid var(--line); font-size:.625rem; color:var(--muted); }
+.cf-chip { display:inline-flex; align-items:center; gap:6px; background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent-ink); padding:3px 4px 3px 9px; border-radius:99px; font-weight:600; max-width:340px; }
+.cf-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cf-chip button { border:0; background:none; color:inherit; cursor:pointer; font-size:.875rem; line-height:1; padding:0 4px; }
+.cf-clear { border:0; background:none; color:var(--accent-ink); font:inherit; font-weight:700; cursor:pointer; }

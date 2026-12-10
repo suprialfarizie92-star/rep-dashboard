@@ -3,6 +3,7 @@ import Icon from './Icon.jsx';
 import { MODULES } from './modules.js';
 import { ALL_EXPORT, daysSince, exportBackup, fmtTgl, getEvery, lastBackup, setEvery } from './backup.js';
 import { createIsolatedClient, supabase } from './supabase';
+import RiwayatPanel from './RiwayatPanel.jsx';
 import { FONT_SIZES, MODES, THEMES } from './appearance.jsx';
 
 const ROLES = [
@@ -358,6 +359,18 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
           <button
             type="button"
             role="tab"
+            aria-selected={tab === 'riwayat'}
+            className={`settings-tab ${tab === 'riwayat' ? 'active' : ''}`}
+            onClick={() => setTab('riwayat')}
+          >
+            <Icon name="refresh" size={16} /> Riwayat
+          </button>
+        )}
+
+        {isAdmin && (
+          <button
+            type="button"
+            role="tab"
             aria-selected={tab === 'accounts'}
             className={`settings-tab ${tab === 'accounts' ? 'active' : ''}`}
             onClick={() => setTab('accounts')}
@@ -369,6 +382,8 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
 
             {tab === 'appearance' || !isAdmin ? (
         <AppearanceSettings appearance={appearance} />
+      ) : tab === 'riwayat' ? (
+        <RiwayatPanel onNotice={onNotice} />
       ) : tab === 'export' ? (
         <section className="panel setting-block">
           <h3>Unduh Data Excel</h3>
