@@ -289,3 +289,20 @@
 .pg-none, .pg-more { margin:2px 0; color:var(--muted); font-size:.625rem; }
 .pg-go { border:0; background:none; color:var(--accent-ink); font:inherit; font-weight:700; cursor:pointer; padding:2px 0; }
 .pg-go:hover { text-decoration:underline; }
+
+/* Tampilan kartu untuk tabel di HP */
+.mc-list { display:grid; gap:8px; padding:10px; }
+.mc-card { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.mc-card[open] { border-color:var(--accent); }
+.mc-card > summary { list-style:none; cursor:pointer; padding:11px 14px; display:grid; gap:6px; }
+.mc-card > summary::-webkit-details-marker { display:none; }
+.mc-title { font-weight:700; font-size:.8125rem; color:var(--text); overflow-wrap:anywhere; }
+.mc-sum { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.6875rem; color:var(--text-2); }
+.mc-sum em { font-style:normal; color:var(--muted); margin-right:5px; }
+.mc-detail { margin:0; padding:2px 14px 4px; border-top:1px solid var(--line-soft); }
+.mc-detail div { display:flex; justify-content:space-between; gap:14px; padding:7px 0; border-bottom:1px solid var(--line-soft); font-size:.6875rem; }
+.mc-detail div:last-child { border-bottom:0; }
+.mc-detail dt { color:var(--muted); flex:none; max-width:45%; }
+.mc-detail dd { margin:0; font-weight:600; text-align:right; overflow-wrap:anywhere; }
+.mc-actions { display:flex; gap:8px; padding:6px 14px 12px; flex-wrap:wrap; }
+.mc-actions .btn.danger { color:#dc2626; }

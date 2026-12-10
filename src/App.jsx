@@ -534,6 +534,16 @@ if (moduleName === 'atr' || moduleName === 'dataatr') {
 // Mode ringkas: tampilkan sebanyak mungkin kolom yang muat di lebar panel.
 // fitCount null = sedang mengukur (semua kolom dirender sesaat, lalu dipangkas sebelum tampil).
 const scrollRef = useRef(null);
+// Di layar HP (≤ 720px) baris ditampilkan sebagai kartu, bukan tabel yang harus digeser ke samping.
+const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 720px)').matches : false);
+useEffect(() => {
+  if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+  const mq = window.matchMedia('(max-width: 720px)');
+  const onChange = e => setMobile(e.matches);
+  setMobile(mq.matches);
+  if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener(onChange);
+  return () => { if (mq.removeEventListener) mq.removeEventListener('change', onChange); else mq.removeListener(onChange); };
+}, []);
 const [fitCount, setFitCount] = useState(null);
 const [measureTick, setMeasureTick] = useState(0);
 
@@ -549,7 +559,7 @@ useEffect(() => {
   });
   ro.observe(el);
   return () => ro.disconnect();
-}, [loading, rows.length === 0]);
+}, [loading, rows.length === 0, mobile]);
 
 // Ukur ulang saat data, kolom, halaman, atau lebar berubah.
 useEffect(() => { setFitCount(null); }, [columns, measureTick, showAllColumns, canWrite]);
@@ -669,6 +679,42 @@ const alignOf = (col) => {
     XLSX.writeFile(wb, `${nama}_${dateIso(new Date(Date.now() - 12 * 3600 * 1000))}.xlsx`);
   };
 
+  // Tampilan kartu untuk HP: judul = kolom nama (atau kolom pertama), 3 isian ringkas, sisanya terbuka saat kartu diketuk.
+  const kolomKartu = columns.filter(c => c !== '#no');
+  const kolomJudul = kolomKartu.find(c => /^(nama|nama karyawan|nama unit|nama lengkap)$/i.test(String(c).trim())) || kolomKartu.find(c => !c.startsWith('#')) || kolomKartu[0];
+  const nilaiKartu = (row, c, i) => {
+    if (c.startsWith('#')) { const v = virtualValue(c, row.data, i + 1); return v === '' || v == null ? '—' : String(v); }
+    return kolomTeks(row, c, isKaryawanTable);
+  };
+  const kartuHp = (
+    <div className="mc-list">
+      {pageRows.map((row, ri) => {
+        const lain = kolomKartu.filter(c => c !== kolomJudul);
+        const ringkas = lain.filter(c => nilaiKartu(row, c, ri) !== '—').slice(0, 3);
+        const judul = nilaiKartu(row, kolomJudul, ri);
+        return (
+          <details className="mc-card" key={row.id}>
+            <summary>
+              <span className="mc-title">{judul === '—' ? `Baris ${ri + 1}` : judul}</span>
+              <span className="mc-sum">
+                {ringkas.map(c => <span key={c}><em>{labelKolom(c)}</em>{nilaiKartu(row, c, ri)}</span>)}
+              </span>
+            </summary>
+            <dl className="mc-detail">
+              {lain.map(c => <div key={c}><dt>{labelKolom(c)}</dt><dd>{nilaiKartu(row, c, ri)}</dd></div>)}
+            </dl>
+            <div className="mc-actions">
+              {isKaryawanTable && <button type="button" className="btn light mini" onClick={() => setKartu(row)}>Lihat kartu</button>}
+              {canWrite && <button type="button" className="btn light mini" onClick={() => onEdit(row)}><Icon name="edit" size={14}/> Edit</button>}
+              {canWrite && <button type="button" className="btn light mini danger" onClick={() => onDelete(row)}><Icon name="trash" size={14}/> Hapus</button>}
+            </div>
+          </details>
+        );
+      })}
+      {filtered.length === 0 && <div className="no-results">Tidak ada data yang cocok dengan pencarian.</div>}
+    </div>
+  );
+
   return (
     <div className="page-content">
       <div className="welcome-row module-title-row">
@@ -770,6 +816,7 @@ const alignOf = (col) => {
           </div>
         ) : (
           <>
+            {mobile ? kartuHp : (
             <div className="table-scroll" ref={scrollRef}>
               <table>
                 <thead>
@@ -846,10 +893,11 @@ const alignOf = (col) => {
                 </div>
               )}
             </div>
+            )}
 
             <div className="table-footer">
               Menampilkan semua {filtered.length.toLocaleString('id-ID')} baris
-              <span>gulir untuk melihat lainnya</span>
+              <span>{mobile ? 'ketuk kartu untuk detail' : 'gulir untuk melihat lainnya'}</span>
             </div>
           </>
         )}
