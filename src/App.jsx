@@ -647,6 +647,28 @@ const alignOf = (col) => {
 
   const label = MODULES.find(x => x[0] === module)?.[1] || module;
 
+  // Unduh tabel persis seperti yang tampil sekarang: baris sesudah filter dan pencarian, semua kolom (bukan hanya yang muat di layar).
+  const unduhTampilan = () => {
+    const kolom = columns.filter(c => c !== '#no');
+    const kepala = ['No', ...kolom.map(labelKolom)];
+    const isi = filtered.map((row, i) => [
+      i + 1,
+      ...kolom.map(c => {
+        const mentah = row.data?.[c];
+        if (!c.startsWith('#') && typeof mentah === 'number' && displayValue(mentah, c) === String(mentah)) return mentah;
+        const t = kolomTeks(row, c, isKaryawanTable);
+        return t === '—' ? '' : t;
+      })
+    ]);
+    const ws = XLSX.utils.aoa_to_sheet([kepala, ...isi]);
+    ws['!cols'] = kepala.map((h, ci) => ({ wch: Math.min(40, Math.max(String(h).length, ...isi.slice(0, 200).map(r => String(r[ci] ?? '').length)) + 2) }));
+    ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, String(label).replace(/[\[\]:*?/\\]/g, '').slice(0, 31) || 'Data');
+    const nama = String(label).replace(/[^\p{L}\p{N} ._-]/gu, '').trim().replace(/\s+/g, '_') || 'Data';
+    XLSX.writeFile(wb, `${nama}_${dateIso(new Date(Date.now() - 12 * 3600 * 1000))}.xlsx`);
+  };
+
   return (
     <div className="page-content">
       <div className="welcome-row module-title-row">
@@ -702,6 +724,15 @@ const alignOf = (col) => {
                 placeholder="Cari data..."
               />
             </div>
+
+            <button
+              className="btn light"
+              onClick={unduhTampilan}
+              disabled={loading || filtered.length === 0}
+              title="Unduh baris yang tampil sekarang (sesuai filter dan pencarian) ke Excel"
+            >
+              <Icon name="download" size={15}/> Unduh Excel
+            </button>
 
             <button
               className="btn light"
