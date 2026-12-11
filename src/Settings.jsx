@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
-import { MODULES } from './modules.js';
+import { MENU_AKSES, TES_KEY, bacaMenu, bangunBaris, kosongMenu } from './menuAkses.js';
 import { ALL_EXPORT, daysSince, exportBackup, fmtTgl, getEvery, lastBackup, setEvery } from './backup.js';
 import { createIsolatedClient, supabase } from './supabase';
 import RiwayatPanel from './RiwayatPanel.jsx';
@@ -9,16 +9,17 @@ import { FONT_SIZES, MODES, THEMES } from './appearance.jsx';
 const ROLES = [
   { key: 'viewer', name: 'Viewer', hint: 'Hanya melihat data sesuai akses menu.' },
   { key: 'editor', name: 'Editor', hint: 'Melihat dan mengubah data sesuai akses menu.' },
-  { key: 'hr', name: 'HR', hint: 'Seperti Editor, ditambah akses ke data pribadi karyawan.' },
+  { key: 'hr', name: 'HR', hint: 'Seperti Editor, ditambah akses ke data pribadi karyawan dan opsi membuka menu Tes Teori.' },
   { key: 'admin', name: 'Admin', hint: 'Akses penuh ke semua menu, impor Excel, dan pengelolaan akun.' }
 ];
 
-const emptyPerms = () => Object.fromEntries(MODULES.map(([key]) => [key, { read: false, write: false }]));
+const emptyPerms = kosongMenu;
 
 function translateAuthError(message = '') {
   const text = message.toLowerCase();
   if (text.includes('already registered')) return 'Username sudah dipakai akun lain.';
-  if (text.includes('at least')) return 'Password terlalu pendek. Gunakan minimal 6 karakter.';
+  if (text.includes('at least one character') || text.includes('weak') || text.includes('pwned')) return 'Password kurang kuat. Gunakan minimal 8 karakter dengan huruf besar, huruf kecil, angka, dan simbol.';
+  if (text.includes('at least')) return 'Password terlalu pendek. Gunakan minimal 8 karakter.';
   if (text.includes('signups not allowed') || text.includes('signup is disabled')) return 'Pendaftaran akun baru dimatikan di Supabase. Aktifkan "Allow new users to sign up" di Authentication, lalu coba lagi.';
   if (text.includes('rate limit')) return 'Terlalu banyak permintaan. Tunggu beberapa menit, lalu coba lagi.';
   return message || 'Akun belum dapat dibuat.';
@@ -84,11 +85,11 @@ function AppearanceSettings({ appearance }) {
 
 /* ---------- Akun ---------- */
 
-function PermissionMatrix({ perms, onChange }) {
+function PermissionMatrix({ perms, onChange, role }) {
   const patch = (key, next) => onChange({ ...perms, [key]: { ...perms[key], ...next } });
   const setRead = (key, on) => patch(key, on ? { read: true } : { read: false, write: false });
   const setWrite = (key, on) => patch(key, on ? { read: true, write: true } : { write: false });
-  const setAll = (read) => onChange(Object.fromEntries(MODULES.map(([key]) => [key, { read, write: false }])));
+  const setAll = (read) => onChange({ ...Object.fromEntries(MENU_AKSES.map(m => [m.id, { read: read && !m.hanyaUbah, write: false }])), [TES_KEY]: perms[TES_KEY] });
   return (
     <div className="perm-box">
       <div className="perm-head">
@@ -100,22 +101,26 @@ function PermissionMatrix({ perms, onChange }) {
         </span>
       </div>
       <div className="perm-row cols"><span>MENU</span><span>LIHAT</span><span>UBAH</span></div>
-      {MODULES.map(([key, label]) => (
-        <div className="perm-row" key={key}>
+      {MENU_AKSES.map(({ id, label, hanyaUbah }) => (
+        <div className="perm-row" key={id}>
           <span>{label}</span>
-          <label><input type="checkbox" aria-label={`Lihat ${label}`} checked={!!perms[key]?.read} onChange={e => setRead(key, e.target.checked)} /></label>
-          <label><input type="checkbox" aria-label={`Ubah ${label}`} checked={!!perms[key]?.write} onChange={e => setWrite(key, e.target.checked)} /></label>
+          {hanyaUbah ? <span /> : <label><input type="checkbox" aria-label={`Lihat ${label}`} checked={!!perms[id]?.read} onChange={e => setRead(id, e.target.checked)} /></label>}
+          <label><input type="checkbox" aria-label={`Ubah ${label}`} checked={!!perms[id]?.write} onChange={e => setWrite(id, e.target.checked)} /></label>
         </div>
       ))}
+      {role === 'hr' && (
+        <div className="perm-row">
+          <span>Tes Teori (khusus HR)</span>
+          <span />
+          <label><input type="checkbox" aria-label="Buka menu Tes Teori" checked={!!perms[TES_KEY]?.write} onChange={e => onChange({ ...perms, [TES_KEY]: { read: e.target.checked, write: e.target.checked } })} /></label>
+        </div>
+      )}
     </div>
   );
 }
 
-async function savePermissions(userId, perms) {
-  const rows = MODULES.map(([key]) => {
-    const write = !!perms[key]?.write;
-    return { user_id: userId, module_key: key, can_read: write || !!perms[key]?.read, can_write: write };
-  });
+async function savePermissions(userId, perms, role) {
+  const rows = bangunBaris(userId, perms, role);
   const { error } = await supabase.from('module_permissions').upsert(rows, { onConflict: 'user_id,module_key' });
   if (error) throw error;
 }
@@ -131,7 +136,7 @@ function EditAccessModal({ account, isSelf, onClose, onSaved }) {
     try {
       const { error: roleError } = await supabase.from('profiles').update({ role }).eq('user_id', account.user_id);
       if (roleError) throw roleError;
-      if (role !== 'admin') await savePermissions(account.user_id, perms);
+      if (role !== 'admin') await savePermissions(account.user_id, perms, role);
       onSaved(`Akses ${account.username} diperbarui.`);
     } catch (err) {
       setError(err.message || 'Perubahan belum tersimpan.');
@@ -154,7 +159,7 @@ function EditAccessModal({ account, isSelf, onClose, onSaved }) {
           </label>
           {role === 'admin'
             ? <div className="perm-box"><div className="perm-note">Admin otomatis dapat melihat dan mengubah semua menu.</div></div>
-            : <PermissionMatrix perms={perms} onChange={setPerms} />}
+            : <PermissionMatrix perms={perms} onChange={setPerms} role={role} />}
           {error && <div className="form-error">{error}</div>}
         </div>
         <div className="modal-actions">
@@ -190,12 +195,12 @@ function AccountSettings({ profile, onNotice }) {
       setListLoading(false);
       return;
     }
-    const permsByUser = new Map();
+    const rowsByUser = new Map();
     (permsRes.data || []).forEach(p => {
-      if (!permsByUser.has(p.user_id)) permsByUser.set(p.user_id, emptyPerms());
-      permsByUser.get(p.user_id)[p.module_key] = { read: p.can_read, write: p.can_write };
+      if (!rowsByUser.has(p.user_id)) rowsByUser.set(p.user_id, []);
+      rowsByUser.get(p.user_id).push(p);
     });
-    setAccounts((profilesRes.data || []).map(p => ({ ...p, perms: permsByUser.get(p.user_id) || emptyPerms() })));
+    setAccounts((profilesRes.data || []).map(p => ({ ...p, perms: bacaMenu(rowsByUser.get(p.user_id)) })));
     setListLoading(false);
   }, []);
 
@@ -209,7 +214,7 @@ function AccountSettings({ profile, onNotice }) {
     const username = form.username.trim().toLowerCase();
     const displayName = form.displayName.trim() || username;
     if (!/^[a-z0-9._-]{3,30}$/.test(username)) { setError('Username 3–30 karakter, hanya huruf kecil, angka, titik, garis bawah, atau strip.'); return; }
-    if (form.password.length < 6) { setError('Password minimal 6 karakter.'); return; }
+    if (form.password.length < 8) { setError('Password minimal 8 karakter, memuat huruf besar, huruf kecil, angka, dan simbol.'); return; }
     if (accounts.some(a => a.username === username)) { setError('Username sudah dipakai akun lain.'); return; }
     setBusy(true);
     try {
@@ -228,7 +233,7 @@ function AccountSettings({ profile, onNotice }) {
         { onConflict: 'user_id' }
       );
       if (profileError) throw profileError;
-      if (form.role !== 'admin') await savePermissions(user.id, form.perms);
+      if (form.role !== 'admin') await savePermissions(user.id, form.perms, form.role);
 
       if (!data.session) setWarning(`Akun ${username} dibuat, tetapi Supabase masih meminta konfirmasi email. Matikan "Confirm email" di Authentication → Providers → Email agar akun ini bisa langsung masuk.`);
       onNotice(`Akun ${username} berhasil dibuat.`);
@@ -239,7 +244,7 @@ function AccountSettings({ profile, onNotice }) {
     } finally { setBusy(false); }
   };
 
-  const countMenus = (a) => a.role === 'admin' ? 'Semua menu' : `${MODULES.filter(([key]) => a.perms[key]?.read).length} menu`;
+  const countMenus = (a) => a.role === 'admin' ? 'Semua menu' : `${MENU_AKSES.filter(m => a.perms[m.id]?.read || a.perms[m.id]?.write).length} menu`;
 
   return (
     <div className="account-layout">
@@ -252,7 +257,7 @@ function AccountSettings({ profile, onNotice }) {
             <label className="field"><span>Username</span><input value={form.username} onChange={e => change('username', e.target.value)} placeholder="Contoh: andi" autoComplete="off" required /><small>Huruf kecil, angka, titik, garis bawah, atau strip.</small></label>
             <label className="field">
               <span>Password sementara</span>
-              <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={e => change('password', e.target.value)} placeholder="Minimal 6 karakter" autoComplete="new-password" required />
+              <input type={showPassword ? 'text' : 'password'} value={form.password} onChange={e => change('password', e.target.value)} placeholder="Min. 8 karakter: huruf besar, kecil, angka, simbol" autoComplete="new-password" required />
               <small><button type="button" className="text-link" style={{ padding: 0 }} onClick={() => setShowPassword(s => !s)}>{showPassword ? 'Sembunyikan password' : 'Tampilkan password'}</button></small>
             </label>
             <label className="field">
@@ -263,7 +268,7 @@ function AccountSettings({ profile, onNotice }) {
           </div>
           {form.role === 'admin'
             ? <div className="perm-box"><div className="perm-note">Admin otomatis dapat melihat dan mengubah semua menu.</div></div>
-            : <PermissionMatrix perms={form.perms} onChange={perms => change('perms', perms)} />}
+            : <PermissionMatrix perms={form.perms} onChange={perms => change('perms', perms)} role={form.role} />}
           {error && <div className="form-error" role="alert">{error}</div>}
           {warning && <div className="form-error" role="status">{warning}</div>}
           <div className="settings-actions" style={{ marginTop: 18 }}>
