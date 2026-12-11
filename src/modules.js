@@ -2,6 +2,7 @@
 export const MODULES = [
   ['Data_Karyawan', 'Data Karyawan', 'people'],
   ['Data_Kontrak', 'Data Kontrak', 'contract'],
+  ['Data_Dokumen', 'Dokumen Karyawan', 'certificate'],
   ['Data_Resign', 'Data Resign', 'exit'],
   ['REKAP_SP', 'Pembinaan / SP', 'discipline'],
   ['TNA_Plan', 'TNA Plan', 'training'],

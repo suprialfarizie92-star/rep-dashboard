@@ -24,6 +24,7 @@ const PETA = {
   training: { data: ['TNA_Plan', 'TNA_Realisasi'], lihat: ['Data_Karyawan'] },
   pembinaan: { data: ['REKAP_SP'], lihat: ['Data_Karyawan'] },
   rooster: { data: ['Rooster'], lihat: ['Data_Karyawan'] },
+  dokumen: { data: ['Data_Dokumen'], lihat: ['Data_Karyawan'] },
   laporan: { data: SHE, lihat: ['Data_Karyawan'] },
   smkp: { data: ['SMKP_Elemen', 'SMKP_Item', 'SMKP_Temuan'] },
   input: { data: ['Data_Karyawan'], hanyaUbah: true } // tambah karyawan baru: perlu izin ubah Data Karyawan
