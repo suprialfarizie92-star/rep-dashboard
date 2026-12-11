@@ -39,7 +39,7 @@ export default function Pengingat({ data, onGo }) {
       <div ref={pop} className="pg-pop" style={{ top: pos.top, left: pos.left, width: LEBAR }} role="dialog" aria-label="Pengingat masa berlaku">
         <div className="pg-head"><strong>Pengingat masa berlaku</strong>
           <span className="pg-win" role="group" aria-label="Rentang waktu">{WINDOWS.map(w => <button key={w} type="button" className={w === hari ? 'on' : ''} onClick={() => setHari(w)}>{w} hari</button>)}</span></div>
-        <p className="pg-sum">{hasil.segera} segera habis (≤ {hari} hari){hasil.lewat ? `, ${hasil.lewat} sudah lewat` : ''}. Karyawan resign tidak dihitung.</p>
+        <p className="pg-sum">{hasil.segera} segera habis (≤ {hari} hari){hasil.lewat ? `, ${hasil.lewat} sudah lewat` : ''}. Karyawan resign dan unit OFFHIRE tidak dihitung.</p>
         <div className="pg-body">
           {hasil.grup.map(g => <section key={g.key}>
             <div className="pg-gh"><strong>{g.judul}</strong><span><b className={g.segera ? 'warn' : ''}>{g.segera}</b> segera{g.lewat ? ` · ${g.lewat} lewat` : ''}</span></div>

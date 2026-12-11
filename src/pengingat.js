@@ -24,10 +24,28 @@ export function hitungPengingat(data, hari = 30) {
     .map((r, i) => ({ id: `c-${i}`, nama: val(r, 'NAMA', 'Nama') || val(r, 'AMODI', 'NRP') || '—', detail: val(r, 'Kompetensi') || 'Kompetensi', left: daysLeft(val(r, 'Expired'), t) }))
     .filter(i => i.left !== null && i.left <= hari).sort(urut);
 
+  // Kendaraan (LV & Bus): Pajak, KIR, STNK, Komisioning. Unit berat: Masa Berlaku. Unit OFFHIRE tidak ikut diingatkan.
+  const kendaraan = [];
+  data.forEach(x => {
+    const r = x.data || {};
+    if (x.module === 'Data_LV & Bus') {
+      const nama = [val(r, 'CN'), val(r, 'No. Polisi')].filter(Boolean).join(' • ') || '—';
+      [['Pajak', 'Pajak'], ['KIR', 'KIR'], ['STNK', 'STNK'], ['Komisioning (Masa Berlaku)', 'Komisioning']].forEach(([k, lbl]) => {
+        const left = daysLeft(val(r, k), t); if (left !== null && left <= hari) kendaraan.push({ id: `v-${x.row_index}-${k}`, nama, detail: lbl, left });
+      });
+    } else if (x.module === 'Data_Unit') {
+      if (/off ?hire/i.test(String(val(r, 'Keterangan') ?? ''))) return;
+      const left = daysLeft(val(r, 'Masa Berlaku'), t);
+      if (left !== null && left <= hari) kendaraan.push({ id: `u-${x.row_index}`, nama: [val(r, 'CN Unit'), val(r, 'Equipment')].filter(Boolean).join(' • ') || '—', detail: 'Masa berlaku komisioning', left });
+    }
+  });
+  kendaraan.sort(urut);
+
   const grup = [
     { key: 'Lisensi', judul: 'Lisensi', menu: 'Lisensi', items: lisensi },
     { key: 'Kontrak', judul: 'Kontrak karyawan', menu: 'Data_Kontrak', items: kontrak },
-    { key: 'Kompetensi', judul: 'Kompetensi', menu: 'Data_Kompetensi', items: kompetensi }
+    { key: 'Kompetensi', judul: 'Kompetensi', menu: 'Data_Kompetensi', items: kompetensi },
+    { key: 'Kendaraan', judul: 'Kendaraan dan unit', menu: 'Data_LV & Bus', items: kendaraan }
   ].map(g => ({ ...g, lewat: g.items.filter(i => i.left < 0).length, segera: g.items.filter(i => i.left >= 0).length }));
   return { grup, segera: grup.reduce((s, g) => s + g.segera, 0), lewat: grup.reduce((s, g) => s + g.lewat, 0), DAY };
 }

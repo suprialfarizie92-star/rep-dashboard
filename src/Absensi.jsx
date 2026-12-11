@@ -167,6 +167,21 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
     } catch (err) { setPesan(`Gagal mengirim ke menu ATR: ${err.message}`); } finally { setSibuk(false); }
   };
 
+  // Samakan plan KPI dengan Database Manpower (Data_Kebutuhan): plan per grup = jumlah Plan semua jabatan di grup itu.
+  const samakanPlan = async () => {
+    const peta = {};
+    (data || []).filter(x => x.module === 'Data_Kebutuhan').forEach(x => {
+      const r = x.data || {}; if (/^total/i.test(String(val(r, ...DEPT) ?? ''))) return;
+      const g = grupDari(String(val(r, 'Jabatan') ?? '')); const v = Number(val(r, 'Plan'));
+      if (g && Number.isFinite(v)) peta[g.id] = (peta[g.id] || 0) + v;
+    });
+    const beda = GRUP.filter(g => peta[g.id] !== undefined && peta[g.id] !== planEfektif(konfig.plan, g));
+    if (!Object.keys(peta).length) { window.alert('Data Kebutuhan Tenaga Kerja tidak ditemukan atau akun ini belum punya akses ke Database Manpower.'); return; }
+    if (!beda.length) { window.alert('Plan di KPI sudah sama dengan Database Manpower.'); return; }
+    if (!window.confirm(`Samakan plan KPI dengan Database Manpower?\n\n${beda.map(g => `${g.nama}: ${planEfektif(konfig.plan, g)} menjadi ${peta[g.id]}`).join('\n')}\n\nLanjutkan?`)) return;
+    try { await saveRec(MOD_ABSENSI, BARIS_KONFIG, { Tipe: 'konfig', target: konfig.target, plan: { ...konfig.plan, ...peta }, shift: konfig.shift }); setPesan(`Plan ${beda.length} grup disamakan dengan Database Manpower.`); if (onRefresh) await onRefresh(); } catch (err) { window.alert(`Gagal menyimpan: ${err.message}`); }
+  };
+
   const unduhYtd = () => {
     const kepala = ['AMODI', 'Nama', 'Jabatan', ...bulanYtd.map(p => `ATR ${bln3(p)}`), 'W', 'M', 'Hari Kerja', 'Off', 'P1', 'P2', 'S', 'A', 'C', 'L', 'SC', 'ATR YTD'];
     const rows = [kepala, ...orangYtd.map(o => [o.amodi, o.nama, o.jabatan, ...bulanYtd.map(p => (o.bln[p] === null || o.bln[p] === undefined ? '' : Number(o.bln[p].toFixed(4)))), o.r.W, o.r.M, o.r.kerja, o.r.Off, o.r.P1, o.r.P2, o.r.S, o.r.A, o.r.C, o.r.L, o.r.SC, o.r.atr === null ? '' : Number(o.r.atr.toFixed(4))])];
@@ -268,6 +283,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
           {tab === 'matriks' && <input className="dash-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari nama, AMODI, atau jabatan" aria-label="Cari" />}
           <span className="count">{ytd ? `Year to date ${tahun}` : periode ? label(periode) : 'Belum ada data'}</span>
           {canWrite && tab === 'kpi' && <button type="button" className="btn light" onClick={() => setAtur(true)}>Atur plan, target &amp; shift</button>}
+          {canWrite && tab === 'kpi' && <button type="button" className="btn light" onClick={samakanPlan} title="Isi plan KPI dari menu Database Manpower">Samakan plan dengan Database Manpower</button>}
           {(periode || ytd) && <button type="button" className="btn light" onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>}
           {canWrite && periode && !ytd && <button type="button" className="btn light" onClick={() => setForm({ row_index: null, data: {} })}><Icon name="plus" size={15} /> Orang</button>}
           {canWrite && periode && !ytd && <button type="button" className="btn light" disabled={sibuk} onClick={kirimKeAtr} title="Isi kolom bulan ini di menu ATR dari data absensi"><Icon name="upload" size={15} /> Kirim ke menu ATR</button>}
