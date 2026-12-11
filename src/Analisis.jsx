@@ -292,37 +292,76 @@ function TindakLanjut({ data, onGo, bolehTulis, onRefresh }) {
 function Ringkasan({ data }) {
   const R = useMemo(() => ringkasanBulanan(data), [data]);
   const lbl = p => { const [y, m] = p.split('-').map(Number); return `${BULAN[m - 1]} ${y}`; };
-  const Kartu = ({ judul, nilai, catatan, bad }) => <div className="rk-kartu"><small>{judul}</small><strong style={bad ? { color: 'var(--alert)' } : undefined}>{nilai}</strong>{catatan && <span>{catatan}</span>}</div>;
+  const tone = (v, target) => (v === null || v === undefined ? 'nil' : v >= target ? 'ok' : v >= target - 0.05 ? 'warn' : 'bad');
+  const MIN = 0.8; // skala batang ATR dimulai dari 80% supaya selisih kecil tetap terlihat
+  const lebar = v => `${Math.max(0, Math.min(1, (v - MIN) / (1 - MIN))) * 100}%`;
+  const A = R.atr;
+  const selisih = A ? A.aktual - A.plan : 0;
+  const maksPic = Math.max(1, ...R.tindak.picTerlewat.map(p => p.terlewat));
+  const Kartu = ({ judul, nilai, catatan, nada = 'nil', children }) => (
+    <div className={`rk-kartu rk-${nada}`}><small>{judul}</small><strong>{nilai}</strong>{catatan && <span>{catatan}</span>}{children}</div>
+  );
   return (
-    <section className="panel rk" style={{ padding: 14 }}>
-      <div className="rk-head">
-        <div><h2 style={{ margin: 0 }}>Ringkasan REP INDO{R.periode ? `, ${lbl(R.periode)}` : ''}</h2><p className="subtle" style={{ margin: '2px 0 0' }}>PT. Ryan Eka Pratama. Dicetak {R.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>
+    <section className="rk">
+      <div className="rk-top">
+        <div>
+          <span className="rk-eyebrow">PT. Ryan Eka Pratama · Site Bontang</span>
+          <h2>Ringkasan REP INDO</h2>
+          <p>{R.periode ? `Periode absensi ${lbl(R.periode)} · ` : ''}Dicetak {R.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+        </div>
         <button type="button" className="btn light no-print" onClick={() => window.print()}>Cetak / simpan PDF</button>
       </div>
+
       <div className="rk-grid">
         <Kartu judul="Karyawan aktif" nilai={R.aktif} />
-        <Kartu judul={`ATR ${R.atr ? lbl(R.atr.periode) : ''}`} nilai={R.atr && R.atr.mtd !== null ? pct(R.atr.mtd) : '—'} catatan={R.atr ? `target ${pct(R.atr.target)}` : 'belum ada data absensi'} bad={!!R.atr && R.atr.mtd !== null && R.atr.mtd < R.atr.target} />
-        <Kartu judul="Manpower aktual vs plan" nilai={R.atr ? `${R.atr.aktual} / ${R.atr.plan}` : '—'} catatan={R.atr ? (R.atr.aktual > R.atr.plan ? `lebih ${R.atr.aktual - R.atr.plan}` : R.atr.aktual < R.atr.plan ? `kurang ${R.atr.plan - R.atr.aktual}` : 'sesuai plan') : ''} />
+        <Kartu judul={`ATR ${A ? lbl(A.periode) : ''}`} nilai={A && A.mtd !== null ? pct(A.mtd) : '—'} catatan={A ? `Target ${pct(A.target)}` : 'Belum ada data absensi'} nada={A ? tone(A.mtd, A.target) : 'nil'}>
+          {A && A.mtd !== null && <div className="rk-mini"><i style={{ width: lebar(A.mtd) }} /><b style={{ left: lebar(A.target) }} /></div>}
+        </Kartu>
+        <Kartu judul="Manpower aktual / plan" nilai={A ? `${A.aktual} / ${A.plan}` : '—'} catatan={A ? (selisih > 0 ? `Lebih ${selisih} orang` : selisih < 0 ? `Kurang ${-selisih} orang` : 'Sesuai plan') : ''} nada={A ? (selisih === 0 ? 'ok' : selisih < 0 ? 'warn' : 'nil') : 'nil'} />
         <Kartu judul={`Turnover ${R.turnover.tahun}`} nilai={R.turnover.total} catatan={R.turnover.tingkat !== null ? `${(R.turnover.tingkat * 100).toFixed(1)}% setahun` : ''} />
-        <Kartu judul="Kepatuhan training" nilai={R.training ? pct(R.training.rate) : '—'} catatan={R.training ? `${R.training.aktual} dari ${R.training.plan}` : ''} />
-        <Kartu judul="Tindak lanjut terbuka" nilai={R.tindak.terbuka} catatan={`${R.tindak.terlewat} terlewat`} bad={R.tindak.terlewat > 0} />
+        <Kartu judul="Kepatuhan training" nilai={R.training ? pct(R.training.rate) : '—'} catatan={R.training ? `${R.training.aktual} dari ${R.training.plan} sesi` : ''} nada={R.training ? tone(R.training.rate, 0.9) : 'nil'} />
+        <Kartu judul="Tindak lanjut terbuka" nilai={R.tindak.terbuka} catatan={`${R.tindak.terlewat} terlewat jatuh tempo`} nada={R.tindak.terlewat > 0 ? 'bad' : 'ok'} />
       </div>
-      <h3 style={{ margin: '16px 0 6px' }}>Jatuh tempo 30 hari ke depan</h3>
-      <ul className="rk-list">
-        <li>Kontrak habis: <b>{R.jatuhTempo.kontrak30.length}</b> orang{R.jatuhTempo.kontrak30.length ? ` (${R.jatuhTempo.kontrak30.slice(0, 6).map(x => x.nama).join(', ')}${R.jatuhTempo.kontrak30.length > 6 ? ', ...' : ''})` : ''}</li>
-        <li>Lisensi habis: <b>{R.jatuhTempo.lisensi30}</b> &nbsp; Kompetensi: <b>{R.jatuhTempo.kompetensi30}</b> &nbsp; Kendaraan dan unit: <b>{R.jatuhTempo.kendaraan30}</b></li>
-        <li>Sudah terlewat dalam 60 hari terakhir: <b>{R.jatuhTempo.terlewat}</b></li>
-      </ul>
-      {R.atr && <>
-        <h3 style={{ margin: '16px 0 6px' }}>ATR per grup, {lbl(R.atr.periode)}</h3>
-        <table className="ttable"><thead><tr><th>Grup</th><th className="num">Plan</th><th className="num">Aktual</th><th className="num">ATR</th></tr></thead>
-          <tbody>{R.atr.grup.map(g => <tr key={g.nama}><td>{g.nama}</td><td className="num">{g.plan}</td><td className="num">{g.aktual}</td><td className="num" style={{ background: g.mtd !== null && g.mtd < R.atr.target ? 'rgba(220,60,60,.2)' : undefined }}>{pct(g.mtd)}</td></tr>)}</tbody></table>
-        {R.atr.dibawahTarget.length > 0 && <p className="subtle">Di bawah target: {R.atr.dibawahTarget.join(', ')}.</p>}
-      </>}
-      {R.tindak.picTerlewat.length > 0 && <>
-        <h3 style={{ margin: '16px 0 6px' }}>Tindak lanjut terlewat per PIC</h3>
-        <ul className="rk-list">{R.tindak.picTerlewat.map(p => <li key={p.pic}>{p.pic}: <b>{p.terlewat}</b> terlewat</li>)}</ul>
-      </>}
+
+      <div className="rk-cols">
+        {A && <div className="rk-card">
+          <h3>ATR per grup <small>{lbl(A.periode)}</small></h3>
+          <div className="rk-legend"><span><i className="ok" />Mencapai target</span><span><i className="warn" />Selisih sampai 5 poin</span><span><i className="bad" />Di bawah itu</span></div>
+          <ul className="rk-bars">
+            {A.grup.map(g => {
+              const n = tone(g.mtd, A.target);
+              return (
+                <li key={g.nama}>
+                  <div className="rk-bar-head"><span className="rk-bar-nama">{g.nama}</span><span className="rk-bar-mp" title="Aktual / plan">{g.aktual}/{g.plan}</span><span className={`rk-bar-val ${n}`}>{pct(g.mtd)}</span></div>
+                  <div className="rk-track">{g.mtd !== null && <i className={n} style={{ width: lebar(g.mtd) }} />}<b style={{ left: lebar(A.target) }} title={`Target ${pct(A.target)}`} /></div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="rk-note">Batang dimulai dari 80%. Garis vertikal = target {pct(A.target)}. Angka kecil di kanan nama = aktual / plan manpower.</p>
+        </div>}
+
+        <div className="rk-side">
+          <div className="rk-card">
+            <h3>Jatuh tempo 30 hari ke depan</h3>
+            <div className="rk-tiles">
+              <div><strong>{R.jatuhTempo.kontrak30.length}</strong><span>Kontrak habis</span></div>
+              <div><strong>{R.jatuhTempo.lisensi30}</strong><span>Lisensi</span></div>
+              <div><strong>{R.jatuhTempo.kompetensi30}</strong><span>Kompetensi</span></div>
+              <div><strong>{R.jatuhTempo.kendaraan30}</strong><span>Kendaraan dan unit</span></div>
+            </div>
+            {R.jatuhTempo.kontrak30.length > 0 && <div className="rk-chips">{R.jatuhTempo.kontrak30.slice(0, 8).map((x, i) => <span key={i}>{x.nama}</span>)}{R.jatuhTempo.kontrak30.length > 8 && <span className="more">+{R.jatuhTempo.kontrak30.length - 8} lainnya</span>}</div>}
+            <p className="rk-note">Sudah terlewat dalam 60 hari terakhir: <b>{R.jatuhTempo.terlewat}</b> item.</p>
+          </div>
+
+          {R.tindak.picTerlewat.length > 0 && <div className="rk-card">
+            <h3>Tindak lanjut terlewat per PIC</h3>
+            <ul className="rk-pic">
+              {R.tindak.picTerlewat.map(p => <li key={p.pic}><span>{p.pic}</span><div className="rk-track thin"><i className="bad" style={{ width: `${(p.terlewat / maksPic) * 100}%` }} /></div><b>{p.terlewat}</b></li>)}
+            </ul>
+          </div>}
+        </div>
+      </div>
     </section>
   );
 }
