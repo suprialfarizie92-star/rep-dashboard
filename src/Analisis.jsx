@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { analisisTurnover, buatIcs, cekKualitas, kepatuhanTraining, kumpulJatuhTempo, trenAtrGrup } from './analisis.js';
+import { supabase } from './supabase.js';
+import { analisisTurnover, buatIcs, cekKualitas, kepatuhanTraining, kumpulJatuhTempo, ringkasanBulanan, tindakLanjutPic, trenAtrGrup } from './analisis.js';
 import './dashboard.css';
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -243,20 +244,105 @@ function Kualitas({ data, onProfil }) {
   );
 }
 
-export default function Analisis({ data, loading, onGo, onProfil }) {
+function TindakLanjut({ data, onGo, bolehTulis, onRefresh }) {
+  const hasil = useMemo(() => tindakLanjutPic(data), [data]);
+  const [buka, setBuka] = useState('');
+  const [sibuk, setSibuk] = useState('');
+  const [pesan, setPesan] = useState('');
+  const tutup = async it => {
+    if (sibuk) return;
+    if (!window.confirm(`Tandai selesai?\n\n${it.jenis}: ${it.judul}\n\nStatus berubah menjadi "${it.tutup}". Perubahan tercatat di riwayat.`)) return;
+    setSibuk(it.id); setPesan('');
+    const { data: res, error } = await supabase.from('app_data').update({ data: { ...it.rec, [it.kolomStatus]: it.tutup }, updated_at: new Date().toISOString() }).eq('module', it.modul).eq('row_index', it.row_index).select('row_index');
+    setSibuk('');
+    if (error) { setPesan(`Gagal menyimpan: ${error.message}`); return; }
+    if (!res || !res.length) { setPesan('Tidak tersimpan. Akun Anda kemungkinan tidak punya hak ubah untuk menu ini.'); return; }
+    setPesan(`Ditandai selesai: ${it.judul}`);
+    if (onRefresh) await onRefresh();
+  };
+  if (!hasil.grup.length) return <section className="panel" style={{ padding: 14 }}><p className="subtle" style={{ margin: 0 }}>Tidak ada tindak lanjut yang masih terbuka (PICA, MOM KKP, temuan SMKP).</p></section>;
+  return (
+    <section className="panel" style={{ padding: 14 }}>
+      <p className="subtle" style={{ marginTop: 0 }}>{hasil.totalItem} tindak lanjut terbuka, {hasil.totalTerlewat} di antaranya sudah lewat jatuh tempo. Dikelompokkan per penanggung jawab (PIC); item dengan beberapa PIC muncul di setiap PIC.</p>
+      {pesan && <p role="status" className="subtle" style={{ margin: '4px 0' }}>{pesan}</p>}
+      {hasil.grup.map(g => (
+        <div key={g.pic} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+          <button type="button" onClick={() => setBuka(buka === g.pic ? '' : g.pic)} aria-expanded={buka === g.pic} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 10, background: 'none', border: 0, cursor: 'pointer', color: 'var(--text)', padding: 0, fontWeight: 700 }}>
+            <span>{g.pic}</span>
+            <span><span style={{ color: 'var(--text-2)', fontWeight: 500 }}>{g.total} terbuka</span>{g.terlewat > 0 && <span className="kal-pill bad" style={{ marginLeft: 8 }}>{g.terlewat} terlewat</span>}</span>
+          </button>
+          {buka === g.pic && <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, maxHeight: 420, overflowY: 'auto' }}>
+            {g.items.map(it => {
+              const c = warnaJenis(it.jenis);
+              return <li key={it.id} className="kal-row">
+                <span className="kal-tag" style={{ color: c, background: `${c}22` }}>{it.jenis}</span>
+                <span className="kal-main"><span className="kal-nama">{it.judul}</span><span className="kal-detail">{it.tgl ? `Jatuh tempo ${tglPendek(it.tgl)} ${it.tgl.getFullYear()}` : 'Tanpa jatuh tempo'} · {it.status}</span></span>
+                {it.left !== null ? <Status left={it.left} /> : <span className="kal-pill ok">—</span>}
+                {onGo && <button type="button" className="btn light mini" onClick={() => onGo(it.menu)}>Buka</button>}
+                {bolehTulis && bolehTulis(it.modul) && <button type="button" className="btn light mini" disabled={!!sibuk} onClick={() => tutup(it)}>{sibuk === it.id ? '...' : 'Selesai'}</button>}
+              </li>;
+            })}
+          </ul>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Ringkasan({ data }) {
+  const R = useMemo(() => ringkasanBulanan(data), [data]);
+  const lbl = p => { const [y, m] = p.split('-').map(Number); return `${BULAN[m - 1]} ${y}`; };
+  const Kartu = ({ judul, nilai, catatan, bad }) => <div className="rk-kartu"><small>{judul}</small><strong style={bad ? { color: 'var(--alert)' } : undefined}>{nilai}</strong>{catatan && <span>{catatan}</span>}</div>;
+  return (
+    <section className="panel rk" style={{ padding: 14 }}>
+      <div className="rk-head">
+        <div><h2 style={{ margin: 0 }}>Ringkasan Site Bontang{R.periode ? `, ${lbl(R.periode)}` : ''}</h2><p className="subtle" style={{ margin: '2px 0 0' }}>PT. Ryan Eka Pratama. Dicetak {R.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>
+        <button type="button" className="btn light no-print" onClick={() => window.print()}>Cetak / simpan PDF</button>
+      </div>
+      <div className="rk-grid">
+        <Kartu judul="Karyawan aktif" nilai={R.aktif} />
+        <Kartu judul={`ATR ${R.atr ? lbl(R.atr.periode) : ''}`} nilai={R.atr && R.atr.mtd !== null ? pct(R.atr.mtd) : '—'} catatan={R.atr ? `target ${pct(R.atr.target)}` : 'belum ada data absensi'} bad={!!R.atr && R.atr.mtd !== null && R.atr.mtd < R.atr.target} />
+        <Kartu judul="Manpower aktual vs plan" nilai={R.atr ? `${R.atr.aktual} / ${R.atr.plan}` : '—'} catatan={R.atr ? (R.atr.aktual > R.atr.plan ? `lebih ${R.atr.aktual - R.atr.plan}` : R.atr.aktual < R.atr.plan ? `kurang ${R.atr.plan - R.atr.aktual}` : 'sesuai plan') : ''} />
+        <Kartu judul={`Turnover ${R.turnover.tahun}`} nilai={R.turnover.total} catatan={R.turnover.tingkat !== null ? `${(R.turnover.tingkat * 100).toFixed(1)}% setahun` : ''} />
+        <Kartu judul="Kepatuhan training" nilai={R.training ? pct(R.training.rate) : '—'} catatan={R.training ? `${R.training.aktual} dari ${R.training.plan}` : ''} />
+        <Kartu judul="Tindak lanjut terbuka" nilai={R.tindak.terbuka} catatan={`${R.tindak.terlewat} terlewat`} bad={R.tindak.terlewat > 0} />
+      </div>
+      <h3 style={{ margin: '16px 0 6px' }}>Jatuh tempo 30 hari ke depan</h3>
+      <ul className="rk-list">
+        <li>Kontrak habis: <b>{R.jatuhTempo.kontrak30.length}</b> orang{R.jatuhTempo.kontrak30.length ? ` (${R.jatuhTempo.kontrak30.slice(0, 6).map(x => x.nama).join(', ')}${R.jatuhTempo.kontrak30.length > 6 ? ', ...' : ''})` : ''}</li>
+        <li>Lisensi habis: <b>{R.jatuhTempo.lisensi30}</b> &nbsp; Kompetensi: <b>{R.jatuhTempo.kompetensi30}</b> &nbsp; Kendaraan dan unit: <b>{R.jatuhTempo.kendaraan30}</b></li>
+        <li>Sudah terlewat dalam 60 hari terakhir: <b>{R.jatuhTempo.terlewat}</b></li>
+      </ul>
+      {R.atr && <>
+        <h3 style={{ margin: '16px 0 6px' }}>ATR per grup, {lbl(R.atr.periode)}</h3>
+        <table className="ttable"><thead><tr><th>Grup</th><th className="num">Plan</th><th className="num">Aktual</th><th className="num">ATR</th></tr></thead>
+          <tbody>{R.atr.grup.map(g => <tr key={g.nama}><td>{g.nama}</td><td className="num">{g.plan}</td><td className="num">{g.aktual}</td><td className="num" style={{ background: g.mtd !== null && g.mtd < R.atr.target ? 'rgba(220,60,60,.2)' : undefined }}>{pct(g.mtd)}</td></tr>)}</tbody></table>
+        {R.atr.dibawahTarget.length > 0 && <p className="subtle">Di bawah target: {R.atr.dibawahTarget.join(', ')}.</p>}
+      </>}
+      {R.tindak.picTerlewat.length > 0 && <>
+        <h3 style={{ margin: '16px 0 6px' }}>Tindak lanjut terlewat per PIC</h3>
+        <ul className="rk-list">{R.tindak.picTerlewat.map(p => <li key={p.pic}>{p.pic}: <b>{p.terlewat}</b> terlewat</li>)}</ul>
+      </>}
+    </section>
+  );
+}
+
+export default function Analisis({ data, loading, onGo, onProfil, bolehTulis, onRefresh }) {
   const [tab, setTab] = useState('kalender');
   return (
     <div className="page-content dash">
       <div className="dash-top"><div><h1>Analisis</h1><p className="subtle">Kalender jatuh tempo, turnover, dan kepatuhan training, dihitung dari data yang sudah ada.</p></div></div>
       <div className="seg-tabs" role="group" aria-label="Tampilan" style={{ marginBottom: 12 }}>
+        <button type="button" aria-pressed={tab === 'ringkasan'} onClick={() => setTab('ringkasan')}>Ringkasan Site Manager</button>
         <button type="button" aria-pressed={tab === 'kalender'} onClick={() => setTab('kalender')}>Kalender jatuh tempo</button>
+        <button type="button" aria-pressed={tab === 'pic'} onClick={() => setTab('pic')}>Tindak lanjut per PIC</button>
         <button type="button" aria-pressed={tab === 'turnover'} onClick={() => setTab('turnover')}>Turnover</button>
         <button type="button" aria-pressed={tab === 'training'} onClick={() => setTab('training')}>Kepatuhan training</button>
         <button type="button" aria-pressed={tab === 'tren'} onClick={() => setTab('tren')}>Tren ATR per grup</button>
         <button type="button" aria-pressed={tab === 'kualitas'} onClick={() => setTab('kualitas')}>Kualitas data</button>
       </div>
       {loading && !(data || []).length ? <div className="loading-state"><div className="spinner" />Memuat data...</div>
-        : tab === 'kalender' ? <Kalender data={data} onGo={onGo} /> : tab === 'turnover' ? <Turnover data={data} /> : tab === 'training' ? <Training data={data} /> : tab === 'tren' ? <Tren data={data} /> : <Kualitas data={data} onProfil={onProfil} />}
+        : tab === 'ringkasan' ? <Ringkasan data={data} /> : tab === 'kalender' ? <Kalender data={data} onGo={onGo} /> : tab === 'pic' ? <TindakLanjut data={data} onGo={onGo} bolehTulis={bolehTulis} onRefresh={onRefresh} /> : tab === 'turnover' ? <Turnover data={data} /> : tab === 'training' ? <Training data={data} /> : tab === 'tren' ? <Tren data={data} /> : <Kualitas data={data} onProfil={onProfil} />}
     </div>
   );
 }

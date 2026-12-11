@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { supabase } from './supabase';
 import { avg, norm, num, resignedChecker, val } from './utils.js';
+import { curigaiAtr } from './validasi.js';
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -74,6 +75,8 @@ export default function AtrUpdate({ data, onClose, onSaved }) {
   const save = async () => {
     if (invalid.length) { setError(`${invalid.length} nilai tidak valid. Isi angka 0–100, contoh 93,6.`); return; }
     if (!changed.length) { setError('Belum ada nilai yang berubah.'); return; }
+    const curiga = curigaiAtr(changed.map(r => ({ nama: val(r.rec, 'Nama', 'NAMA') || '—', nilai: parsePct(vals[r.ri]).v ?? null, sebelum: month > 0 ? pctOf(val(r.rec, MONTHS[month - 1])) : null })));
+    if (curiga.length && !window.confirm(`Ada ${curiga.length} nilai yang tampak janggal:\n\n- ${curiga.slice(0, 8).map(c => `${c.nama}: ${show(c.nilai)}% (${c.alasan})`).join('\n- ')}${curiga.length > 8 ? '\n- ...' : ''}\n\nTetap simpan?`)) return;
     setBusy(true); setError('');
     try {
       const div = asFraction ? 100 : 1;

@@ -158,3 +158,70 @@ export function trenAtrGrup(data) {
   });
   return { periodes, target: konfig.target, grup: [...grup.values()], total };
 }
+
+const SUMBER_TL = [
+  { m: 'Data_PICA', jenis: 'PICA', judul: 'Permasalahan', pic: ['PIC'], status: 'Status', tutup: 'Closed', menu: 'Data_PICA' },
+  { m: 'SHE_MOM', jenis: 'MOM KKP', judul: 'Problem', pic: ['PIC'], status: 'Remark', tutup: 'Closed', menu: 'Laporan' },
+  { m: 'SMKP_Temuan', jenis: 'Temuan SMKP', judul: 'Catatan Temuan', pic: ['PIC 1', 'PIC 2', 'PIC 3'], status: 'Status', tutup: 'Selesai', menu: 'SMKP_Elemen' }
+];
+export const pisahPic = s => [...new Set(String(s ?? '').split(/[,/&;+]|\bdan\b/i).map(x => x.trim()).filter(Boolean))];
+
+/**
+ * Semua tindak lanjut yang belum ditutup (PICA, MOM KKP, temuan SMKP) dikelompokkan per PIC.
+ * Satu item dengan beberapa PIC muncul di tiap PIC. Hasil: [{pic, total, terlewat, items:[...]}], terlewat terbanyak dulu.
+ */
+export function tindakLanjutPic(data) {
+  const t = today(); const grup = new Map(); const unik = new Set();
+  SUMBER_TL.forEach(s => (data || []).filter(x => x.module === s.m).forEach(x => {
+    const r = x.data || {};
+    if (TERTUTUP.test(String(val(r, s.status) ?? ''))) return;
+    const d = toDate(val(r, 'Due Date'));
+    const tgl = d ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : null;
+    const item = { id: `${s.m}|${x.row_index}`, modul: s.m, row_index: x.row_index, jenis: s.jenis, judul: potong(val(r, s.judul) || '—', 110), tgl, left: tgl ? Math.round((tgl - t) / 86400000) : null, status: String(val(r, s.status) ?? '').trim() || 'Belum', tutup: s.tutup, kolomStatus: s.status, menu: s.menu, rec: r };
+    const nama = [...new Set(s.pic.flatMap(k => pisahPic(val(r, k))))];
+    unik.add(item.id);
+    (nama.length ? nama : ['Tanpa PIC']).forEach(n => {
+      const key = norm(n); const g = grup.get(key) || { pic: n, items: [] };
+      g.items.push(item); grup.set(key, g);
+    });
+  }));
+  const hasil = [...grup.values()].map(g => {
+    g.items.sort((a, b) => (a.left === null) - (b.left === null) || (a.left ?? 0) - (b.left ?? 0));
+    return { pic: g.pic, total: g.items.length, terlewat: g.items.filter(i => i.left !== null && i.left < 0).length, items: g.items };
+  }).sort((a, b) => b.terlewat - a.terlewat || b.total - a.total || a.pic.localeCompare(b.pic));
+  return { grup: hasil, totalItem: unik.size, totalTerlewat: [...grup.values()].reduce((s, g) => { g.items.forEach(i => { if (i.left !== null && i.left < 0) s.add(i.id); }); return s; }, new Set()).size };
+}
+
+/** Ringkasan satu halaman untuk Site Manager: ATR bulan terakhir, manpower, jatuh tempo, tindak lanjut, turnover, training. */
+export function ringkasanBulanan(data) {
+  const semua = data || [];
+  const t = today();
+  const baris = semua.filter(x => x.module === MOD_ABSENSI && x.data?.Periode && x.data?.Tipe !== 'konfig');
+  const periodes = [...new Set(baris.map(x => x.data.Periode))].sort();
+  const periode = periodes[periodes.length - 1] || null;
+  const konfig = bacaKonfig(semua);
+  let atr = null;
+  if (periode) {
+    const kary = semua.filter(x => x.module === 'Data_Karyawan').map(x => { const d = x.data || {}; return { nama: String(val(d, 'Nama', 'NAMA') ?? '').trim(), jabatan: String(val(d, 'Jabatan') ?? '').trim(), dept: String(val(d, ...DEPT) ?? '').trim(), amodi: String(val(d, 'AMODI', 'Amodi') ?? '').trim() }; });
+    const cocok = pencocokAmodi(kary); const perAmodi = new Map(kary.filter(k => k.amodi).map(k => [k.amodi.toLowerCase(), k]));
+    const n = hariDalam(periode);
+    const orang = baris.filter(x => x.data.Periode === periode && !adalahMagang(x.data.Jabatan)).map(x => {
+      const manual = String(x.data.AMODI ?? '').trim(); const m = manual ? perAmodi.get(manual.toLowerCase()) : cocok(String(x.data.Nama ?? ''), String(x.data.Jabatan ?? ''));
+      return { jabatan: m?.jabatan || String(x.data.Jabatan ?? ''), hari: hariList(x.data, n) };
+    });
+    const k = hitungKpi(orang, n, konfig.target, konfig.plan, konfig.shift);
+    atr = { periode, target: konfig.target, mtd: k.total.mtd, plan: k.total.plan, aktual: k.total.aktual, grup: k.baris.map(b => ({ nama: b.nama, plan: b.plan, aktual: b.aktual, mtd: b.mtd })), dibawahTarget: k.baris.filter(b => b.mtd !== null && b.mtd < konfig.target).map(b => b.nama) };
+  }
+  const jt = kumpulJatuhTempo(semua);
+  const hitungJenis = (jenis, a, b) => jt.filter(x => x.jenis === jenis && x.left >= a && x.left <= b).length;
+  const jatuhTempo = {
+    kontrak30: jt.filter(x => x.jenis === 'Kontrak' && x.left >= 0 && x.left <= 30),
+    lisensi30: hitungJenis('Lisensi', 0, 30), kompetensi30: hitungJenis('Kompetensi', 0, 30), kendaraan30: hitungJenis('Kendaraan & unit', 0, 30),
+    terlewat: jt.filter(x => x.left < 0 && x.left >= -60).length
+  };
+  const tl = tindakLanjutPic(semua);
+  const turn = analisisTurnover(semua, t.getFullYear());
+  const tr = kepatuhanTraining(semua);
+  const picTerlewat = tl.grup.filter(g => g.terlewat > 0 && g.pic !== 'Tanpa PIC').slice(0, 5).map(g => ({ pic: g.pic, terlewat: g.terlewat }));
+  return { periode, atr, aktif: turn.aktif, jatuhTempo, tindak: { terbuka: tl.totalItem, terlewat: tl.totalTerlewat, picTerlewat }, turnover: { tahun: t.getFullYear(), total: turn.total, tingkat: turn.tingkat }, training: tr.total.plan ? { plan: tr.total.plan, aktual: tr.total.aktual, rate: tr.total.rate } : null, tanggal: t };
+}

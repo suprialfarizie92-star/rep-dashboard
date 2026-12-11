@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
+import { MODULES } from './modules.js';
 
 // Pengaturan > Riwayat: snapshot otomatis sebelum impor Excel (bisa dipulihkan) dan catatan perubahan data (audit log).
 const fmt = t => new Date(t).toLocaleString('id-ID', { timeZone: 'Asia/Makassar', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -20,6 +21,8 @@ export default function RiwayatPanel({ onNotice }) {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
+  const [pilihModul, setPilihModul] = useState([]);
+  const [alasanManual, setAlasanManual] = useState('');
 
   const muat = useCallback(async () => {
     setLoading(true); setErr('');
@@ -55,14 +58,37 @@ export default function RiwayatPanel({ onNotice }) {
     muat();
   };
 
+  const buatManual = async () => {
+    if (busy || !pilihModul.length) return;
+    setBusy('manual');
+    const { error } = await supabase.rpc('buat_snapshot', { p_modul: pilihModul, p_alasan: alasanManual.trim() || 'Snapshot manual' });
+    setBusy('');
+    if (error) { onNotice && onNotice(`Gagal membuat snapshot: ${error.message}`); return; }
+    onNotice && onNotice(`Snapshot dibuat untuk ${pilihModul.length} menu.`);
+    setPilihModul([]); setAlasanManual(''); muat();
+  };
+  const ubahPilihan = e => setPilihModul([...e.target.selectedOptions].map(o => o.value));
+
   return <div className="rw">
     <section className="panel setting-block">
-      <h3>Snapshot sebelum impor Excel</h3>
-      <p className="subtle">Setiap kali memakai "Perbarui dari Excel", data lama disalin otomatis ke sini. 30 snapshot terakhir disimpan. Hanya admin yang bisa melihat dan memulihkan.</p>
+      <h3>Daftar snapshot</h3>
+      <p className="subtle">Data lama disalin otomatis ke sini setiap kali impor Excel, impor absensi, atau kirim ATR, dan Anda juga bisa membuatnya manual di bawah. 30 snapshot terakhir disimpan. Hanya admin yang bisa melihat dan memulihkan.</p>
       {loading ? <p className="subtle">Memuat...</p> : err ? <p className="subtle" role="alert">Gagal memuat: {err}</p> : !snaps.length ? <p className="subtle">Belum ada snapshot. Snapshot pertama dibuat saat impor Excel berikutnya.</p> :
         <div className="tr-scroll" style={{ maxHeight: 320 }}><table className="ttable"><thead><tr><th>Waktu</th><th>Oleh</th><th>Keterangan</th><th>Menu</th><th className="num">Baris</th><th /></tr></thead>
           <tbody>{snaps.map(s => <tr key={s.id}><td>{fmt(s.dibuat_at)}</td><td>{users[s.dibuat_oleh] || '—'}</td><td>{s.alasan || '—'}</td><td style={{ whiteSpace: 'normal', maxWidth: 220 }}>{s.modul.join(', ')}</td><td className="num">{s.jumlah_baris}</td>
             <td><button type="button" className="btn light mini" disabled={!!busy} onClick={() => pulihkan(s)}>{busy === s.id ? 'Memulihkan...' : 'Pulihkan'}</button></td></tr>)}</tbody></table></div>}
+    </section>
+
+    <section className="panel setting-block" style={{ marginTop: 16 }}>
+      <h3>Buat snapshot sekarang</h3>
+      <p className="subtle">Simpan salinan menu yang dipilih sebelum Anda melakukan perubahan besar (tahan Ctrl untuk memilih lebih dari satu). Salinan ini muncul di daftar di atas dan bisa dipulihkan.</p>
+      <select multiple className="rw-select" size={8} value={pilihModul} onChange={ubahPilihan} aria-label="Menu yang disalin" style={{ minWidth: 280 }}>
+        {MODULES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+      <div style={{ margin: '8px 0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input className="rw-select" value={alasanManual} onChange={e => setAlasanManual(e.target.value)} placeholder="Keterangan (opsional)" aria-label="Keterangan snapshot" style={{ minWidth: 240 }} />
+        <button type="button" className="btn light mini" disabled={!pilihModul.length || !!busy} onClick={buatManual}>{busy === 'manual' ? 'Menyimpan...' : `Buat snapshot (${pilihModul.length} menu)`}</button>
+      </div>
     </section>
 
     <section className="panel setting-block" style={{ marginTop: 16 }}>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { cekKaryawan } from './validasi.js';
 import './inputdata.css';
 
 // Isi sel bila sertifikat dicentang. Hanya dipakai untuk sertifikat yang diubah; yang tidak disentuh dibiarkan.
@@ -115,6 +116,7 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
   }, [rows, priv]);
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const cek = useMemo(() => cekKaryawan(form, kontrak), [form, kontrak]);
 
   // Pratinjau foto: tautan sementara (1 jam) karena bucket bersifat privat.
   useEffect(() => {
@@ -175,6 +177,9 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       const amodi = String(out.AMODI || '').trim();
       if (!amodi || !String(out.Nama || '').trim() || !String(out.Jabatan || '').trim()) throw new Error('AMODI, nama, dan jabatan wajib diisi.');
       if (!editing && rows.some(r => amodiOf(r.data).toLowerCase() === amodi.toLowerCase())) throw new Error('AMODI sudah dipakai karyawan lain.');
+      const hasilCek = cekKaryawan(out, kontrak);
+      if (hasilCek.galat.length) throw new Error(hasilCek.galat.join(' '));
+      if (hasilCek.peringatan.length && !window.confirm(`Periksa dulu sebelum menyimpan:\n\n- ${hasilCek.peringatan.join('\n- ')}\n\nTetap simpan?`)) { setBusy(false); return; }
       if (out['Tanggal Resign'] && !String(editing?.data?.['Tanggal Resign'] ?? '').trim() && !window.confirm('Tanggal resign diisi. Karyawan ini akan dianggap sudah resign, tidak tampil lagi di tabel Data Karyawan, dan dicatat di Turnover.\n\nSimpan?')) { setBusy(false); return; }
       // Simpan AMODI di kunci yang sama dengan data yang sudah ada (mis. 'Amodi'), supaya tidak muncul kolom ganda.
       const kunciPakai = (editing && kunciAmodiDari(editing.data)) || rows.map(r => kunciAmodiDari(r.data)).find(Boolean) || 'AMODI';
@@ -254,6 +259,9 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       <section className="idbox"><h2>Masa berlaku lisensi</h2><p className="subtle">Kosongkan tanggal bila karyawan tidak memiliki lisensi tersebut.</p>
         <div className="idgrid">{LICENSES.map(([k, l]) => field(F(k, l, { date: 1 })))}</div></section>
       <section className="idbox"><h2>Lainnya</h2><div className="idgrid">{OTHER.map(f => (f.key === 'Foto' ? fotoBlok : field(f)))}</div></section>
+      {(cek.galat.length > 0 || cek.peringatan.length > 0) && <div className="form-error" role="status" style={cek.galat.length ? undefined : { background: 'rgba(235,160,30,.15)', color: 'inherit', borderColor: 'rgba(235,160,30,.5)' }}>
+        <strong>{cek.galat.length ? 'Perbaiki sebelum menyimpan:' : 'Periksa dulu:'}</strong>
+        <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>{[...cek.galat, ...cek.peringatan].map(t => <li key={t}>{t}</li>)}</ul></div>}
       {msg?.err && <div className="form-error">{msg.err}</div>}
       {msg?.ok && <div className="idok">{msg.ok}</div>}
       <div className="idrow"><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan...' : 'Simpan perubahan'}</button><span className="subtle">Tanda * wajib diisi.</span></div>

@@ -209,3 +209,20 @@ export function hitungKpiYtd(bulan, target = TARGET_ATR, plan = {}, shift = {}) 
   const y = ratioAgg(all);
   return { baris: barisAda, total: { bulan: perBulan, ytd: y, target, capaian: y === null ? null : Math.min(1, y / target), plan: barisAda.reduce((s, b) => s + b.plan, 0), aktual: bulan.length ? bulan[bulan.length - 1].orang.length : 0 }, resume: all };
 }
+
+/**
+ * Pemeriksaan sebelum impor: orang yang tidak cocok dengan Data Karyawan (tidak ada AMODI), baris tanpa satu pun kode,
+ * nama kembar, dan selisih jumlah orang dibanding bulan sebelumnya. cocok = hasil pencocokAmodi(...).
+ */
+export function periksaImpor(hasil, cocok, jumlahSebelumnya = 0) {
+  const tanpaAmodi = []; const kosong = []; const kembar = []; const lihat = new Set();
+  hasil.orang.forEach(o => {
+    if (!cocok(o.Nama, o.Jabatan)) tanpaAmodi.push(o.Nama);
+    if (!o.diisi) kosong.push(o.Nama);
+    const k = `${nk(o.Nama)}|${nk(o.Jabatan)}`;
+    if (lihat.has(k)) kembar.push(o.Nama); else lihat.add(k);
+  });
+  const selisih = jumlahSebelumnya ? hasil.orang.length - jumlahSebelumnya : 0;
+  const turunBanyak = jumlahSebelumnya > 0 && hasil.orang.length < jumlahSebelumnya * 0.7;
+  return { tanpaAmodi, kosong, kembar, selisih, turunBanyak };
+}

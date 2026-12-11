@@ -425,3 +425,18 @@ td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !im
 .kal-lama summary { cursor:pointer; display:flex; align-items:center; gap:8px; font-size:.875rem; }
 
 .kal-unduh { display:flex; align-items:center; gap:10px; margin:0 0 10px; flex-wrap:wrap; }
+
+/* Ringkasan Site Manager */
+.rk-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.rk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.rk-kartu{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:2px}
+.rk-kartu small{color:var(--text-2);font-weight:600}
+.rk-kartu strong{font-size:1.5rem;line-height:1.2}
+.rk-kartu span{color:var(--text-2);font-size:.75rem}
+.rk-list{margin:0;padding-left:18px;display:grid;gap:3px}
+@media print{
+  .sidebar,.topbar,.dash-top,.seg-tabs,.no-print,.refresh-btn{display:none!important}
+  .app-shell,.main-area{display:block!important;margin:0!important;padding:0!important}
+  body{background:#fff!important;color:#000!important}
+  .rk{border:0!important;box-shadow:none!important}
+}

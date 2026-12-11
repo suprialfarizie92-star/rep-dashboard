@@ -5,7 +5,7 @@ import { FormModal, deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
 import { useTabelPintar } from './TabelPintar.jsx';
 import { supabase } from './supabase.js';
 import { DEPT, val } from './utils.js';
-import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
+import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
 import { rencanaSinkronAtr } from './sinkronAtr.js';
 import './dashboard.css';
 
@@ -136,7 +136,12 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
       }
       if (!hasil) throw new Error(galat || 'Format tidak dikenali.');
       const ada = semuaBaris.filter(x => x.data.Periode === hasil.periode).length;
-      const ok = window.confirm(`Impor ${label(hasil.periode)}: ${hasil.orang.length} orang${hasil.magang ? ` (${hasil.magang} peserta magang tidak dimasukkan)` : ''}.\n${ada ? `Data absensi ${label(hasil.periode)} yang sudah ada (${ada} orang) akan DIGANTI.` : 'Periode ini belum ada datanya.'}\n\nLanjutkan?`);
+      const sebelumnya = periodeList.filter(p => p < hasil.periode)[0];
+      const jmlSebelum = sebelumnya ? semuaBaris.filter(x => x.data.Periode === sebelumnya).length : 0;
+      const pk = periksaImpor(hasil, cocok, jmlSebelum);
+      const sebut = (judul, a) => (a.length ? `\n- ${judul} (${a.length}): ${a.slice(0, 5).join(', ')}${a.length > 5 ? ', ...' : ''}` : '');
+      const catatan = `${sebut('Nama tidak cocok dengan Data Karyawan, AMODI tidak bisa diisi', pk.tanpaAmodi)}${sebut('Baris tanpa satu pun kode absensi', pk.kosong)}${sebut('Nama dan jabatan kembar', pk.kembar)}${pk.turunBanyak ? `\n- Jumlah orang turun jauh: ${jmlSebelum} di ${label(sebelumnya)} menjadi ${hasil.orang.length}. Pastikan ini file yang benar.` : ''}`;
+      const ok = window.confirm(`Impor ${label(hasil.periode)}: ${hasil.orang.length} orang${hasil.magang ? ` (${hasil.magang} peserta magang tidak dimasukkan)` : ''}${jmlSebelum && !pk.turunBanyak ? `, ${pk.selisih >= 0 ? '+' : ''}${pk.selisih} dibanding ${label(sebelumnya)}` : ''}.\n${ada ? `Data absensi ${label(hasil.periode)} yang sudah ada (${ada} orang) akan DIGANTI.` : 'Periode ini belum ada datanya.'}${catatan ? `\n\nPerlu diperiksa:${catatan}` : '\n\nSemua nama cocok dengan Data Karyawan.'}\n\nLanjutkan?`);
       if (!ok) return;
       try { await supabase.rpc('buat_snapshot', { p_modul: [MOD_ABSENSI], p_alasan: `Sebelum impor absensi ${hasil.periode}` }); } catch (err) { /* snapshot opsional */ }
       const dasar = Number(hasil.periode.replace('-', '')) * 1000;
