@@ -296,7 +296,7 @@ function Ringkasan({ data }) {
   return (
     <section className="panel rk" style={{ padding: 14 }}>
       <div className="rk-head">
-        <div><h2 style={{ margin: 0 }}>Ringkasan Site Bontang{R.periode ? `, ${lbl(R.periode)}` : ''}</h2><p className="subtle" style={{ margin: '2px 0 0' }}>PT. Ryan Eka Pratama. Dicetak {R.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>
+        <div><h2 style={{ margin: 0 }}>Ringkasan REP INDO{R.periode ? `, ${lbl(R.periode)}` : ''}</h2><p className="subtle" style={{ margin: '2px 0 0' }}>PT. Ryan Eka Pratama. Dicetak {R.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}.</p></div>
         <button type="button" className="btn light no-print" onClick={() => window.print()}>Cetak / simpan PDF</button>
       </div>
       <div className="rk-grid">
@@ -333,7 +333,7 @@ export default function Analisis({ data, loading, onGo, onProfil, bolehTulis, on
     <div className="page-content dash">
       <div className="dash-top"><div><h1>Analisis</h1><p className="subtle">Kalender jatuh tempo, turnover, dan kepatuhan training, dihitung dari data yang sudah ada.</p></div></div>
       <div className="seg-tabs" role="group" aria-label="Tampilan" style={{ marginBottom: 12 }}>
-        <button type="button" aria-pressed={tab === 'ringkasan'} onClick={() => setTab('ringkasan')}>Ringkasan Site Manager</button>
+        <button type="button" aria-pressed={tab === 'ringkasan'} onClick={() => setTab('ringkasan')}>Ringkasan REP INDO</button>
         <button type="button" aria-pressed={tab === 'kalender'} onClick={() => setTab('kalender')}>Kalender jatuh tempo</button>
         <button type="button" aria-pressed={tab === 'pic'} onClick={() => setTab('pic')}>Tindak lanjut per PIC</button>
         <button type="button" aria-pressed={tab === 'turnover'} onClick={() => setTab('turnover')}>Turnover</button>
