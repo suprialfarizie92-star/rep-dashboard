@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useKolomTetap } from './kolomTetap.js';
 import * as XLSX from 'xlsx';
 import Icon from './Icon.jsx';
 import { BULAN, buildLaporan } from './laporan.js';
@@ -57,6 +58,8 @@ export function parseRoosterFile(wb) {
 }
 
 export default function Rooster({ data, loading, canWrite, onRefresh, onNotice }) {
+  const refTabel = useRef(null);
+  useKolomTetap(refTabel);
   const now = new Date();
   const [month, setMonth] = useState(now.getMonth());
   const [year, setYear] = useState(now.getFullYear());
@@ -174,7 +177,7 @@ export default function Rooster({ data, loading, canWrite, onRefresh, onNotice }
         {canWrite && gActive && !unitNames.some(u => u !== 'Tanpa unit') && <div className="lap-note" style={{ margin: '8px 0' }}>Unit dan shift belum diatur. Klik <b>Impor setting (Excel)</b> dengan file rooster-mu (lembar roster per unit dan lembar CUTI), atau klik <b>Atur</b> pada tiap orang.</div>}
 
         {loading && !data.length ? <div className="loading-state"><div className="spinner" />Memuat data...</div> : !gActive ? null : (
-          <div className="tr-scroll">
+          <div className="tr-scroll" ref={refTabel}>
             <table className="ttable" style={{ borderCollapse: 'collapse' }}>
               <thead>
                 <tr><th style={{ width: 30 }}>No</th><th style={{ minWidth: 170 }}>Nama</th><th>Unit</th>{res.days.map(hd)}<th>Cuti bulan ini</th>{canWrite && <th />}</tr>

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useKolomTetap } from './kolomTetap.js';
 import Icon from './Icon.jsx';
 import { supabase } from './supabase';
 import { getKey, digits } from './KandidatForm.jsx';
@@ -91,9 +92,11 @@ function Tbl({ cols, rows: rowsIn, onRow, empty }) { // semua baris tampil, tabe
     nilai: (r, j) => (cols[j].sort ? cols[j].sort(r) : undefined)
   });
   const rows = T.tampil;
+  const refTabel = useRef(null);
+  useKolomTetap(refTabel);
   return <>
     {T.bar}
-    <div className="tr-scroll" style={{ maxHeight: 560 }}>
+    <div className="tr-scroll" ref={refTabel} style={{ maxHeight: 560 }}>
       <table className="ttable">
         <thead><tr>{cols.map((c, j) => T.th(j, { className: c.num ? 'num' : '' }))}</tr></thead>
         <tbody>{rows.map(r => (

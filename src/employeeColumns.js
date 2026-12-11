@@ -56,7 +56,8 @@ const SPEC = [
   // Kolom lanjutan
   { label: 'Awal Kontrak', keys: ['Awal Kontrak'] },
   { label: 'Akhir Kontrak', keys: ['Akhir Kontrak'] },
-  { label: 'Foto', keys: ['Foto'] }
+  { label: 'Foto', keys: ['Foto'] },
+  { label: 'MCU', keys: ['Link MCU', 'MCU'] } // tautan Google Drive ke berkas MCU (berkasnya tidak disimpan di dashboard)
 ];
 // Selalu paling kanan.
 const TAIL = [
@@ -68,11 +69,15 @@ const TAIL = [
 const N = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** Mengembalikan daftar kolom (nama asli, atau "#no" / "#masa" / "#umur" untuk kolom hitung) dan peta judul tampilan (arr.labels). */
-export function arrangeEmployee(dataColumns) {
+// Kolom yang disembunyikan di tampilan website (datanya tetap ada dan tetap ikut di backup Excel).
+const SEMBUNYI = new Set(['District', 'Company']);
+
+export function arrangeEmployee(dataColumns, tampilan = false) {
   const used = new Set(); const labels = {}; const out = [];
   const find = keys => keys.map(k => dataColumns.find(c => N(c) === N(k))).find(c => c && !used.has(c));
   const place = item => {
     const col = find(item.keys);
+    if (col && tampilan && SEMBUNYI.has(item.label)) { used.add(col); return; }
     if (col) { used.add(col); labels[col] = item.label; out.push(col); } else if (item.virtual) { labels[item.virtual] = item.label; out.push(item.virtual); }
   };
   SPEC.forEach(place);

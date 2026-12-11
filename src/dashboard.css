@@ -324,3 +324,57 @@
 .fh-list .cf-item { padding:10px 4px; font-size:.8125rem; }
 .fh-foot { display:flex; gap:8px; }
 .fh-foot .btn { flex:1; justify-content:center; }
+
+/* Tautan MCU (Google Drive) */
+a.foto-badge { text-decoration:none; cursor:pointer; }
+a.foto-badge:hover { text-decoration:underline; }
+.fk-act a.btn { text-decoration:none; }
+
+/* Absensi harian */
+.ab-legend { display:flex; flex-wrap:wrap; gap:6px 14px; padding:8px 14px; font-size:.6875rem; color:var(--text-2); }
+.ab-legend i { display:inline-block; width:12px; height:12px; border-radius:3px; border:1px solid var(--line); margin-right:5px; vertical-align:-2px; }
+.ab-table th, .ab-table td { padding:6px 6px; white-space:nowrap; }
+.ab-table td.ab-cell { text-align:center; min-width:30px; font-weight:700; color:#1f2937; cursor:default; }
+.ab-table td.ab-cell select { font-size:.75rem; padding:1px; max-width:54px; }
+.ab-table th.ab-we { color:var(--alert); }
+/* tiga kolom pertama (AMODI, Nama, Jabatan) tetap saat digeser ke samping */
+.ab-table .ab-s1, .ab-table .ab-s2, .ab-table .ab-s3 { position:sticky; z-index:2; background:var(--surface); overflow:hidden; text-overflow:ellipsis; }
+.ab-table thead .ab-s1, .ab-table thead .ab-s2, .ab-table thead .ab-s3 { z-index:4; background:var(--surface-2); }
+.ab-table .ab-s1 { left:0; width:96px; min-width:96px; max-width:96px; }
+.ab-table .ab-s2 { left:96px; width:170px; min-width:170px; max-width:170px; }
+.ab-table .ab-s3 { left:266px; width:140px; min-width:140px; max-width:140px; box-shadow:2px 0 0 var(--line); }
+@media (max-width:720px) {
+  .ab-table .ab-s1 { width:78px; min-width:78px; max-width:78px; }
+  .ab-table .ab-s2 { left:78px; width:120px; min-width:120px; max-width:120px; }
+  .ab-table .ab-s3 { left:198px; width:96px; min-width:96px; max-width:96px; }
+}
+
+/* Tabel lebar (Absensi) harus bergulir di dalam panelnya, bukan melebarkan seluruh halaman — kalau tidak, kolom tetap tidak berfungsi. */
+.dash { grid-template-columns:minmax(0,1fr); }
+.dash > * { min-width:0; }
+.main-area { min-width:0; }
+.ab-table { width:max-content; min-width:100%; }
+
+/* Profil karyawan */
+.pf-modal { width:min(920px,96vw); max-height:92vh; display:flex; flex-direction:column; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,.3); overflow:hidden; }
+.pf-head { display:flex; align-items:center; gap:14px; padding:16px 20px; border-bottom:1px solid var(--line); }
+.pf-head h2 { margin:0; font-size:1.125rem; }
+.pf-head small { color:var(--muted); }
+.pf-body { overflow:auto; padding:6px 20px 20px; display:grid; gap:18px; }
+.pf-sec h3 { margin:14px 0 8px; font-size:.8125rem; display:flex; align-items:baseline; gap:8px; }
+.pf-sec h3 small { color:var(--muted); font-weight:600; font-size:.6875rem; }
+.pf-sec .ttable { border:1px solid var(--line); border-radius:8px; }
+.pf-kv { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:8px 18px; font-size:.75rem; }
+.pf-kv div { display:grid; gap:1px; } .pf-kv em { font-style:normal; color:var(--muted); font-size:.6875rem; } .pf-kv span { font-weight:600; overflow-wrap:anywhere; }
+.pf-dok { display:flex; flex-wrap:wrap; gap:6px; }
+
+/* Kartu ringkasan Absensi: selalu 2 baris x 5 kartu, berapa pun lebar layar atau zoom-nya */
+.dgrid.ab-cards { grid-template-columns:repeat(5, minmax(0, 1fr)); }
+.ab-cards .dcard { min-width:0; }
+.ab-cards .dcard span { overflow-wrap:anywhere; }
+@media (max-width:720px) {
+  .dgrid.ab-cards { gap:6px; }
+  .ab-cards .dcard { padding:9px 8px; }
+  .ab-cards .dcard b { font-size:1.05rem; }
+  .ab-cards .dcard span { font-size:.625rem; }
+}

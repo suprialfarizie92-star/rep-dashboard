@@ -4,10 +4,11 @@ import Icon from './Icon.jsx';
 import { FormModal, saveMany, saveRec } from './LaporanShe.jsx';
 import { useTabelPintar } from './TabelPintar.jsx';
 import { licenseDocs, norm } from './utils.js';
-import { JENIS, MOD_DOKUMEN, bacaImpor, barisBerikut, karyawanAktif, kunciDokumen, petaDokumen, tahunMcu, tautanAman, terapkanTautan } from './dokumen.js';
+import { JENIS, MOD_DOKUMEN, bacaImpor, barisBerikut, karyawanAktif, kekuranganDokumen, kunciDokumen, petaDokumen, tahunMcu, tautanAman, terapkanTautan } from './dokumen.js';
 import './dashboard.css';
 
 const HEAD = ['Nama', 'Jabatan', 'Departemen', 'Status', 'Berkas'];
+const HEAD_KEL = ['Nama', 'Jabatan', 'Departemen', 'Kurang', 'Dokumen yang belum ada'];
 const HEAD_LISENSI = ['Nama', 'Jabatan', 'Departemen', 'Berlaku s.d.', 'Status', 'Berkas'];
 const LISENSI = ['Authority', 'HighRisk', 'Simper', 'Simpol', 'Escorting', 'PowerTools'];
 const tgl = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
@@ -55,6 +56,17 @@ export default function DokumenKaryawan({ data, loading, canWrite, onRefresh }) 
   const tampil = T.tampil;
 
   const dasar = lisensi ? aktif.filter(e => masaBerlaku.has(e.k)) : aktif;
+  // Tab Kelengkapan: siapa saja yang masih kurang dokumen wajib (MCU tahun berjalan, Foto Badge, KTP, dan lisensi yang bertanggal).
+  const kel = useMemo(() => kekuranganDokumen(data, now), [data, now]);
+  const kelItems = useMemo(() => { const n = q.trim().toLowerCase(); return kel.orang.filter(o => o.kurang.length && (!n || [o.emp.nama, o.emp.id, o.emp.jabatan, o.emp.dept].some(v => String(v).toLowerCase().includes(n)))).sort((a, b) => b.kurang.length - a.kurang.length || a.emp.nama.localeCompare(b.emp.nama, 'id')); }, [kel, q]);
+  const TK = useTabelPintar({
+    head: HEAD_KEL, items: kelItems,
+    teks: (o, j) => [o.emp.nama, o.emp.jabatan, o.emp.dept, String(o.kurang.length), o.kurang.join(', ')][j],
+    nilai: (o, j) => (j === 3 ? o.kurang.length : undefined)
+  });
+  const bukaJenis = k => { const m = /^MCU (\d{4})$/.exec(k); if (m) { setJenis('MCU'); setTahun(Number(m[1])); } else setJenis(k); };
+  const kelTab = jenis === 'Kelengkapan';
+
   const jumlahAda = dasar.filter(e => linkOf(e)).length;
   const persen = dasar.length ? Math.round((jumlahAda / dasar.length) * 100) : 0;
 
@@ -130,20 +142,30 @@ export default function DokumenKaryawan({ data, loading, canWrite, onRefresh }) 
           }} />
       )}
 
+      {kelTab ? (
+        <div className="dgrid">
+          <div className="dcard" data-tone="gray"><b>{kel.aktif}</b><span>Karyawan aktif</span></div>
+          <div className="dcard" data-tone="green"><b>{kel.lengkap}</b><span>Dokumen lengkap</span></div>
+          <div className="dcard" data-tone="red"><b>{kel.aktif - kel.lengkap}</b><span>Belum lengkap</span></div>
+          {kel.kunci.map(k => <button type="button" key={k} className="dcard" data-tone={kel.perJenis[k].ada >= kel.perJenis[k].perlu ? 'green' : 'amber'} onClick={() => bukaJenis(k)}><b>{kel.perJenis[k].ada}/{kel.perJenis[k].perlu}</b><span>{k}</span></button>)}
+        </div>
+      ) : (
       <div className="dgrid">
         <div className="dcard" data-tone="gray"><b>{dasar.length}</b><span>{lisensi ? `Punya ${jenis} (ada tanggal)` : 'Karyawan aktif'}</span></div>
         <div className="dcard" data-tone="green"><b>{jumlahAda}</b><span>Sudah ada tautan</span></div>
         <div className="dcard" data-tone="red"><b>{dasar.length - jumlahAda}</b><span>Belum ada tautan</span></div>
         <div className="dcard" data-tone="amber"><b>{persen}%</b><span>Kelengkapan {kunci}</span></div>
       </div>
+      )}
 
       <section className="panel tr-panel">
         <div className="lic-bar">
           <div className="seg-tabs" role="group" aria-label="Jenis dokumen">
+            <button type="button" aria-pressed={kelTab} onClick={() => setJenis('Kelengkapan')}>Kelengkapan</button>
             {JENIS.map(j => <button type="button" key={j} aria-pressed={jenis === j} onClick={() => setJenis(j)}>{j}</button>)}
           </div>
         </div>
-        {jenis === 'MCU' && (
+        {jenis === 'MCU' && !kelTab && (
           <div className="lic-bar">
             <div className="seg-tabs" role="group" aria-label="Tahun MCU">
               {daftarTahun.map(y => <button type="button" key={y} aria-pressed={tahun === y} onClick={() => setTahun(y)}>MCU {y}</button>)}
@@ -153,14 +175,36 @@ export default function DokumenKaryawan({ data, loading, canWrite, onRefresh }) 
         )}
         <div className="lic-bar">
           <input className="dash-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari nama, AMODI, atau jabatan" aria-label="Cari karyawan" />
-          <span className="count">{tampil.length} karyawan</span>
-          <button type="button" className="btn light" onClick={unduhTampilan}><Icon name="download" size={15} /> Unduh Excel</button>
-          <button type="button" className="btn light" onClick={unduhTemplat}><Icon name="download" size={15} /> Templat semua dokumen</button>
-          {canWrite && <button type="button" className="btn light" disabled={sibuk} onClick={() => berkas.current && berkas.current.click()}><Icon name="upload" size={15} /> {sibuk ? 'Mengimpor...' : 'Impor tautan dari Excel'}</button>}
+          <span className="count">{kelTab ? kelItems.length : tampil.length} karyawan</span>
+          {!kelTab && <button type="button" className="btn light" onClick={unduhTampilan}><Icon name="download" size={15} /> Unduh Excel</button>}
+          {!kelTab && <button type="button" className="btn light" onClick={unduhTemplat}><Icon name="download" size={15} /> Templat semua dokumen</button>}
+          {canWrite && !kelTab && <button type="button" className="btn light" disabled={sibuk} onClick={() => berkas.current && berkas.current.click()}><Icon name="upload" size={15} /> {sibuk ? 'Mengimpor...' : 'Impor tautan dari Excel'}</button>}
           <input ref={berkas} type="file" accept=".xlsx,.xls" hidden onChange={impor} />
         </div>
         {loading && !data.length ? (
           <div className="loading-state"><div className="spinner" />Memuat data...</div>
+        ) : kelTab ? (
+          <>
+            {TK.bar}
+            <div className="tr-scroll">
+              <table className="ttable">
+                <thead><tr>{HEAD_KEL.map((h, j) => TK.th(j))}</tr></thead>
+                <tbody>
+                  {TK.tampil.map(o => (
+                    <tr key={o.emp.k}>
+                      <td className="lic-name"><strong>{o.emp.nama || '—'}</strong><small>{o.emp.id || '—'}</small></td>
+                      <td>{o.emp.jabatan || '—'}</td>
+                      <td>{o.emp.dept || '—'}</td>
+                      <td><span className="badge" data-tone={o.kurang.length >= 3 ? 'red' : 'amber'}>{o.kurang.length} dari {o.jumlah}</span></td>
+                      <td>{o.kurang.map(k => <button type="button" key={k} className="btn light mini" style={{ margin: '2px 4px 2px 0' }} title={`Buka tab ${k}`} onClick={() => bukaJenis(k)}>{k}</button>)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!TK.tampil.length && <div className="no-results">{kel.aktif ? 'Semua dokumen wajib sudah lengkap.' : 'Belum ada data karyawan aktif.'}</div>}
+            </div>
+            <p className="subtle" style={{ padding: '8px 2px' }}>Dokumen wajib: MCU {kel.tahun}, Foto Badge, KTP, dan lisensi yang tanggalnya terisi di Data Karyawan (Authority, Escorting, HighRisk, PowerTools, Simper, Simpol). Klik nama dokumen untuk membuka tab dan mengisinya.</p>
+          </>
         ) : (
           <>
             {T.bar}

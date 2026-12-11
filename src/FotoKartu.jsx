@@ -11,7 +11,7 @@ export const adaFoto = d => ambil(d, 'Foto') !== '';
 const kosong = v => v === '' || v === '-' || v === '—';
 const WARNA = ['#0f766e', '#b45309', '#6d28d9', '#be123c', '#1d4ed8', '#047857', '#9a3412'];
 
-export default function FotoKartu({ row, canWrite, onEdit, onClose }) {
+export default function FotoKartu({ row, canWrite, onEdit, onClose, onProfil }) {
   const d = row.data || {};
   const nama = ambil(d, 'Nama', 'Nama Karyawan') || 'Karyawan';
   const foto = ambil(d, 'Foto');
@@ -28,6 +28,8 @@ export default function FotoKartu({ row, canWrite, onEdit, onClose }) {
   }, [foto]);
   useEffect(() => { const h = e => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [onClose]);
 
+  const mcuRaw = ambil(d, 'Link MCU', 'MCU');
+  const mcu = /^https?:\/\//i.test(mcuRaw) ? mcuRaw : '';
   const ini = nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
   const warna = WARNA[[...nama].reduce((s, c) => s + c.charCodeAt(0), 0) % WARNA.length];
   const umur = ambil(d, 'Umur', 'Usia') || String(virtualValue('#umur', d, 0) ?? '');
@@ -47,8 +49,10 @@ export default function FotoKartu({ row, canWrite, onEdit, onClose }) {
           {state === 'none' && <small className="fk-nofoto">Belum ada foto</small>}</div>
       </div>
       <div className="fk-rows">{baris.map(([k, v]) => <div key={k}><em>{k}</em><span>{v}</span></div>)}</div>
+      {mcu && <div className="fk-act" style={{ paddingTop: 0 }}><a className="btn light" style={{ flex: 1, justifyContent: 'center' }} href={mcu} target="_blank" rel="noopener noreferrer">Buka berkas MCU (Google Drive)</a></div>}
       <div className="fk-act">
         <button type="button" className="btn light" onClick={onClose}>Tutup</button>
+        {onProfil && <button type="button" className="btn light" onClick={() => { onClose(); onProfil(row); }}>Profil lengkap</button>}
         {canWrite && <button type="button" className="btn primary" onClick={() => { onClose(); onEdit(row); }}>Edit</button>}
       </div>
     </div>

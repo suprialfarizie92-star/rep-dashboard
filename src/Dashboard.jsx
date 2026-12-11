@@ -3,6 +3,7 @@ import Icon from './Icon.jsx';
 import { DAY, DEPT, norm, today, avg, fmt, num, val, toDate, daysLeft, yearOf, isLicense, licenseDocs, isResigned, resignedChecker } from './utils.js';
 import { computeTraining } from './training.js';
 import { KOMPETENSI_PRESET } from './nav.js';
+import { kekuranganDokumen } from './dokumen.js';
 import './dashboard.css';
 
 const ATR_TARGET = 95; // persen; sesuaikan dengan target perusahaan
@@ -63,6 +64,9 @@ function BarList({ items, module, onOpen, suffix = '', max }) {
 }
 
 export default function Dashboard({ data, loading, hasData, isAdmin, onImport, onRefresh, onOpen }) {
+  // Kartu kelengkapan dokumen hanya tampil bagi yang punya akses menu Dokumen Karyawan (datanya baru terbaca bila ada izin).
+  const DOK = useMemo(() => kekuranganDokumen(data), [data]);
+  const bolehDok = isAdmin || data.some(x => x.module === 'Data_Dokumen');
   const [dept, setDept] = useState('');
   const [status, setStatus] = useState('');
   const [win, setWin] = useState(30);
@@ -281,6 +285,7 @@ export default function Dashboard({ data, loading, hasData, isAdmin, onImport, o
           <Card label="Rata-rata masa kerja" value={K.masaKerja === null ? '—' : `${fmt(K.masaKerja)} th`} tone="blue" module="Data_Karyawan" onOpen={open} />
           <Card label={`Kontrak berakhir ≤ ${win} hari`} value={n(K.soon)} tone="amber" module="Data_Karyawan" preset={K.soon.preset} onOpen={open} />
           <Card label="Kontrak sudah lewat" value={n(K.over)} tone="red" module="Data_Karyawan" preset={K.over.preset} onOpen={open} />
+          {bolehDok && <Card label={`Dokumen belum lengkap (dari ${fmt(DOK.aktif, 0)} orang)`} value={fmt(DOK.orang.length - DOK.lengkap, 0)} tone="amber" module="Dokumen" onOpen={open} />}
         </div>
       </Section>
 

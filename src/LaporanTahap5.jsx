@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useKolomTetap } from './kolomTetap.js';
 import * as XLSX from 'xlsx';
 import { teksNode, useTabelPintar } from './TabelPintar.jsx';
 import Icon from './Icon.jsx';
@@ -16,10 +17,12 @@ const dt = v => (toIso(v) ? fd(new Date(`${toIso(v)}T00:00:00`)) : (v ? String(v
 const Tbl = ({ head, rows, empty, groups }) => {
   const items = useMemo(() => rows.map((r, i) => ({ r, i })), [rows]);
   const T = useTabelPintar({ head, items, teks: (it, j) => teksNode(it.r[j]), tanpaFilter: head.map((h, j) => (/^no$/i.test(String(h)) ? j : -1)).filter(j => j >= 0) });
+  const refTabel = useRef(null);
+  useKolomTetap(refTabel);
   return (
     <>
       {T.bar}
-      <div className="tr-scroll"><table className="ttable"><thead><tr>{head.map((h, j) => T.th(j))}</tr></thead>
+      <div className="tr-scroll" ref={refTabel}><table className="ttable"><thead><tr>{head.map((h, j) => T.th(j))}</tr></thead>
         <tbody>{T.tampil.map(it => <tr key={it.i}>{it.r.map((c, j) => <td key={j} className={/Problem|Action|Kronologis|Akibat|Catatan|Agenda|Lokasi|Departemen|Hasil|Obat/i.test(head[j]) ? 'lap-wrap' : undefined}>{c}</td>)}</tr>)}</tbody></table>
         {!T.tampil.length && <div className="no-results">{rows.length && T.adaFilter ? 'Tidak ada data yang cocok dengan filter ini.' : empty}</div>}</div>
     </>

@@ -2,6 +2,7 @@ import { useTabelPintar } from './TabelPintar.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { fmt, licenseDocs, norm, toDate, val } from './utils.js';
+import { petaDokumen, tautanAman } from './dokumen.js';
 import { supabase } from './supabase.js';
 import { downloadNeedSurvey, isOn, sortSurvey } from './needSurvey.js';
 import './dashboard.css';
@@ -137,10 +138,13 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh }) 
   }, [all, tab, type, q, sort, win, bm, by, acuan]);
 
   // Filter dan urutan ala Excel di judul kolom. Urutan awal tetap mengikuti sisa waktu (dari `rows`).
-  const HEAD = ['Nama', 'Jabatan', 'Lisensi', 'Berlaku s.d.', 'Sisa waktu', 'Status'];
+  const HEAD = ['Nama', 'Jabatan', 'Lisensi', 'Berlaku s.d.', 'Sisa waktu', 'Status', 'Berkas'];
+  // Tautan berkas dari menu Dokumen Karyawan (kosong bila akun ini tidak punya akses menu itu).
+  const dokPeta = useMemo(() => petaDokumen(data), [data]);
+  const berkas = it => tautanAman((dokPeta.get(norm(it.id || it.nama))?.data || {})[it.type]);
   const T = useTabelPintar({
     head: HEAD, items: rows,
-    teks: (it, j) => [it.nama, it.jabatan, it.type, it.exp ? `${String(it.exp.getDate()).padStart(2, '0')}/${String(it.exp.getMonth() + 1).padStart(2, '0')}/${it.exp.getFullYear()}` : '', it.left === null || it.left === undefined ? '' : sisa(it.left), LABEL[statusOf(it)]][j],
+    teks: (it, j) => [it.nama, it.jabatan, it.type, it.exp ? `${String(it.exp.getDate()).padStart(2, '0')}/${String(it.exp.getMonth() + 1).padStart(2, '0')}/${it.exp.getFullYear()}` : '', it.left === null || it.left === undefined ? '' : sisa(it.left), LABEL[statusOf(it)], berkas(it) ? 'Ada' : ''][j],
     nilai: (it, j) => (j === 2 ? (TYPE_ORDER.indexOf(it.type) < 0 ? 99 : TYPE_ORDER.indexOf(it.type)) : j === 3 ? (it.exp ? it.exp.getTime() : null) : j === 4 ? it.left : j === 5 ? STATUS_ORDER.indexOf(statusOf(it)) : undefined)
   });
   const tampil = T.tampil;
@@ -226,6 +230,7 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh }) 
                       <td>{it.exp ? fmtDate(it.exp) : '—'}</td>
                       <td>{sisa(it.left)}</td>
                       <td><span className="badge" data-tone={TONE[s]}>{LABEL[s]}</span></td>
+                      <td>{berkas(it) ? <a className="foto-badge" href={berkas(it)} target="_blank" rel="noopener noreferrer" title="Buka berkas di Google Drive">Buka</a> : '—'}</td>
                       {canWrite && <td><button type="button" className="btn amber mini" onClick={() => setExt(it)}>Perpanjang</button></td>}
                     </tr>
                   );

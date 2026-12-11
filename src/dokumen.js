@@ -1,4 +1,4 @@
-import { isResigned, norm, val } from './utils.js';
+import { isResigned, licenseDocs, norm, val } from './utils.js';
 
 // Dokumen karyawan: berkasnya disimpan di Google Drive, dashboard hanya menyimpan tautannya.
 // Tautan disimpan di modul terpisah 'Data_Dokumen' (satu baris per karyawan, dikenali lewat AMODI),
@@ -86,4 +86,25 @@ export function bacaImpor(rowsXlsx, aktif, peta, baris0) {
     });
   });
   return { baris: [...hasil.values()], dilewati, tautan };
+}
+
+/**
+ * Kelengkapan dokumen karyawan aktif. Wajib: MCU tahun berjalan, Foto Badge, KTP, dan tiap lisensi yang tanggalnya terisi di Data Karyawan
+ * (Authority, Escorting, HighRisk, PowerTools, Simper, Simpol). Dokumen dianggap ada bila tautan http/https-nya terisi.
+ */
+export function kekuranganDokumen(data, tahun = new Date().getFullYear()) {
+  const aktif = karyawanAktif(data); const peta = petaDokumen(data);
+  const lis = new Map();
+  licenseDocs(data || []).forEach(d => { const k = norm(d.id || d.nama); if (!lis.has(k)) lis.set(k, new Set()); lis.get(k).add(d.type); });
+  const urut = ['Authority', 'HighRisk', 'Simper', 'Simpol', 'Escorting', 'PowerTools'];
+  const perJenis = {}; const orang = [];
+  aktif.forEach(e => {
+    const l = lis.get(e.k) || new Set();
+    const wajib = [`MCU ${tahun}`, 'Foto Badge', 'KTP', ...urut.filter(x => l.has(x))];
+    const d = peta.get(e.k)?.data || {}; const kurang = [];
+    wajib.forEach(k => { if (!perJenis[k]) perJenis[k] = { perlu: 0, ada: 0 }; perJenis[k].perlu += 1; if (tautanAman(d[k])) perJenis[k].ada += 1; else kurang.push(k); });
+    orang.push({ emp: e, kurang, jumlah: wajib.length });
+  });
+  const kunci = [`MCU ${tahun}`, 'Foto Badge', 'KTP', ...urut].filter(k => perJenis[k]);
+  return { tahun, aktif: aktif.length, lengkap: orang.filter(o => !o.kurang.length).length, orang, perJenis, kunci };
 }
