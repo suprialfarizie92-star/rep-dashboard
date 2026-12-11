@@ -6,6 +6,7 @@ import { useTabelPintar } from './TabelPintar.jsx';
 import { supabase } from './supabase.js';
 import { DEPT, val } from './utils.js';
 import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
+import { rencanaSinkronAtr } from './sinkronAtr.js';
 import './dashboard.css';
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -147,6 +148,25 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
     } catch (err) { setPesan(`Gagal impor: ${err.message}`); } finally { setSibuk(false); }
   };
 
+  // Salin ATR bulan terpilih ke menu ATR (Data_ATR). Selalu konfirmasi dulu dan membuat snapshot.
+  const kirimKeAtr = async () => {
+    if (!periode) return;
+    const barisAtr = (data || []).filter(x => x.module === 'Data_ATR').map(x => ({ row_index: x.row_index, data: x.data || {} }));
+    if (!barisAtr.length) { window.alert('Menu ATR belum punya data, atau Anda belum punya akses ke menu ATR.'); return; }
+    const r = rencanaSinkronAtr(orang, periode, barisAtr);
+    if (!r.updates.length) { window.alert('Tidak ada baris ATR yang cocok dengan orang di absensi ini.'); return; }
+    const daftarTak = r.tidakCocok.length ? `\n\nTidak ditemukan di menu ATR (${r.tidakCocok.length}): ${r.tidakCocok.slice(0, 6).join(', ')}${r.tidakCocok.length > 6 ? ', ...' : ''}. Orang ini dilewati.` : '';
+    const ok = window.confirm(`Kirim ATR ${label(periode)} ke menu ATR?\n\n${r.updates.length} orang akan diisi kolom ${r.bulan} (${r.beda} nilainya berubah dari yang sekarang). YTD dihitung ulang dari rata-rata bulan yang terisi.${daftarTak}\n\nLanjutkan?`);
+    if (!ok) return;
+    setSibuk(true); setPesan('');
+    try {
+      try { await supabase.rpc('buat_snapshot', { p_modul: ['Data_ATR'], p_alasan: `Sebelum kirim ATR ${periode} dari Absensi` }); } catch (err) { /* snapshot opsional */ }
+      await saveMany('Data_ATR', r.updates.map(u => ({ row_index: u.ri, data: u.rec })));
+      setPesan(`ATR ${label(periode)} terkirim ke menu ATR: ${r.updates.length} orang${r.tidakCocok.length ? `, ${r.tidakCocok.length} dilewati karena tidak ditemukan` : ''}.`);
+      if (onRefresh) await onRefresh();
+    } catch (err) { setPesan(`Gagal mengirim ke menu ATR: ${err.message}`); } finally { setSibuk(false); }
+  };
+
   const unduhYtd = () => {
     const kepala = ['AMODI', 'Nama', 'Jabatan', ...bulanYtd.map(p => `ATR ${bln3(p)}`), 'W', 'M', 'Hari Kerja', 'Off', 'P1', 'P2', 'S', 'A', 'C', 'L', 'SC', 'ATR YTD'];
     const rows = [kepala, ...orangYtd.map(o => [o.amodi, o.nama, o.jabatan, ...bulanYtd.map(p => (o.bln[p] === null || o.bln[p] === undefined ? '' : Number(o.bln[p].toFixed(4)))), o.r.W, o.r.M, o.r.kerja, o.r.Off, o.r.P1, o.r.P2, o.r.S, o.r.A, o.r.C, o.r.L, o.r.SC, o.r.atr === null ? '' : Number(o.r.atr.toFixed(4))])];
@@ -250,6 +270,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
           {canWrite && tab === 'kpi' && <button type="button" className="btn light" onClick={() => setAtur(true)}>Atur plan, target &amp; shift</button>}
           {(periode || ytd) && <button type="button" className="btn light" onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>}
           {canWrite && periode && !ytd && <button type="button" className="btn light" onClick={() => setForm({ row_index: null, data: {} })}><Icon name="plus" size={15} /> Orang</button>}
+          {canWrite && periode && !ytd && <button type="button" className="btn light" disabled={sibuk} onClick={kirimKeAtr} title="Isi kolom bulan ini di menu ATR dari data absensi"><Icon name="upload" size={15} /> Kirim ke menu ATR</button>}
           {canWrite && <button type="button" className="btn primary" disabled={sibuk} onClick={() => berkas.current && berkas.current.click()}><Icon name="upload" size={15} /> {sibuk ? 'Mengimpor...' : 'Impor Excel ATR'}</button>}
           <input ref={berkas} type="file" accept=".xlsx,.xlsm" hidden onChange={impor} />
         </div>
@@ -291,7 +312,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
                     const rendah = v => (v !== null && v < b.target ? { color: 'var(--alert)' } : undefined);
                     return (
                       <tr key={b.id}>
-                        <td>{b.dept || '—'}</td><td><strong>{b.nama}</strong></td>
+                        <td>{b.dept || '—'}</td><td className="ab-nama"><strong>{b.nama}</strong></td>
                         {b.bulan.map(x => <td key={x.periode} style={rendah(x.atr)}>{pct(x.atr)}</td>)}
                         <td><b style={rendah(b.ytd)}>{pct(b.ytd)}</b></td><td>{pct(b.target)}</td><td>{pct(b.capaian)}</td>
                         <td>{b.plan}</td><td>{b.aktual}</td><td style={b.aktual < b.plan ? { color: 'var(--alert)' } : undefined}>{b.aktual - b.plan > 0 ? '+' : ''}{b.aktual - b.plan}</td><td>{b.shift}</td>
@@ -357,7 +378,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
                   const rendah = v => (v !== null && v < b.target ? { color: 'var(--alert)' } : undefined);
                   return (
                     <tr key={b.id}>
-                      <td>{b.dept || '—'}</td><td><strong>{b.nama}</strong></td>
+                      <td>{b.dept || '—'}</td><td className="ab-nama"><strong>{b.nama}</strong></td>
                       {b.pekan.map((v, i) => <td key={i} style={rendah(v)}>{pct(v)}</td>)}
                       <td><b style={rendah(b.mtd)}>{pct(b.mtd)}</b></td><td>{pct(b.target)}</td><td>{pct(b.capaian)}</td>
                       <td>{b.plan}</td><td>{b.aktual}</td><td style={b.aktual < b.plan ? { color: 'var(--alert)' } : undefined}>{b.aktual - b.plan > 0 ? '+' : ''}{b.aktual - b.plan}</td><td>{b.shift}</td>

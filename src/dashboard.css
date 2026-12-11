@@ -378,3 +378,6 @@ a.foto-badge:hover { text-decoration:underline; }
   .ab-cards .dcard b { font-size:1.05rem; }
   .ab-cards .dcard span { font-size:.625rem; }
 }
+
+/* Nama grup KPI boleh turun baris, tidak dipotong */
+td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !important; overflow:visible !important; text-overflow:clip !important; line-height:1.3; }
