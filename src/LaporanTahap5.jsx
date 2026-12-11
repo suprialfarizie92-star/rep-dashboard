@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
+import { teksNode, useTabelPintar } from './TabelPintar.jsx';
 import Icon from './Icon.jsx';
 import { supabase } from './supabase';
 import { BUCKET } from './she4.js';
@@ -12,11 +13,18 @@ import { toIso } from './smkp.js';
 const SB = { Open: 'amber', Continue: 'blue', Closed: 'green', Belum: 'gray' };
 const dt = v => (toIso(v) ? fd(new Date(`${toIso(v)}T00:00:00`)) : (v ? String(v) : '—'));
 
-const Tbl = ({ head, rows, empty, groups }) => (
-  <div className="tr-scroll"><table className="ttable"><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={/Problem|Action|Kronologis|Akibat|Catatan|Agenda|Lokasi|Departemen|Hasil|Obat/i.test(head[j]) ? 'lap-wrap' : undefined}>{c}</td>)}</tr>)}</tbody></table>
-    {!rows.length && <div className="no-results">{empty}</div>}</div>
-);
+const Tbl = ({ head, rows, empty, groups }) => {
+  const items = useMemo(() => rows.map((r, i) => ({ r, i })), [rows]);
+  const T = useTabelPintar({ head, items, teks: (it, j) => teksNode(it.r[j]), tanpaFilter: head.map((h, j) => (/^no$/i.test(String(h)) ? j : -1)).filter(j => j >= 0) });
+  return (
+    <>
+      {T.bar}
+      <div className="tr-scroll"><table className="ttable"><thead><tr>{head.map((h, j) => T.th(j))}</tr></thead>
+        <tbody>{T.tampil.map(it => <tr key={it.i}>{it.r.map((c, j) => <td key={j} className={/Problem|Action|Kronologis|Akibat|Catatan|Agenda|Lokasi|Departemen|Hasil|Obat/i.test(head[j]) ? 'lap-wrap' : undefined}>{c}</td>)}</tr>)}</tbody></table>
+        {!T.tampil.length && <div className="no-results">{rows.length && T.adaFilter ? 'Tidak ada data yang cocok dengan filter ini.' : empty}</div>}</div>
+    </>
+  );
+};
 const EditBtn = ({ on, label = 'Ubah' }) => <button type="button" className="btn light mini" onClick={on}><Icon name="edit" size={13} /> {label}</button>;
 
 /** Penyimpanan umum: setiap aksi menyimpan lalu memuat ulang data. */

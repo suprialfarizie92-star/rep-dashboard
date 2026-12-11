@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { teksNode, useTabelPintar } from './TabelPintar.jsx';
 import Icon from './Icon.jsx';
 import { supabase } from './supabase';
 import { KATEGORI, BULAN_PENDEK, IND, STAT_FIELDS, SHE, KRITIS, nf, usd } from './she.js';
@@ -53,11 +54,18 @@ export function FormModal({ title, eyebrow, init, fields, onSave, onClose, onDel
   );
 }
 
-const Tbl = ({ head, rows, empty }) => (
-  <div className="tr-scroll"><table className="ttable"><thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
-    <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={String(head[j]).match(/Uraian|Kronologis|Penyebab|Deskripsi|Catatan|Nama/) ? 'lap-wrap' : undefined}>{c}</td>)}</tr>)}</tbody></table>
-    {!rows.length && <div className="no-results">{empty}</div>}</div>
-);
+const Tbl = ({ head, rows, empty }) => {
+  const items = useMemo(() => rows.map((r, i) => ({ r, i })), [rows]);
+  const T = useTabelPintar({ head, items, teks: (it, j) => teksNode(it.r[j]), tanpaFilter: head.map((h, j) => (/^no$/i.test(String(h)) ? j : -1)).filter(j => j >= 0) });
+  return (
+    <>
+      {T.bar}
+      <div className="tr-scroll"><table className="ttable"><thead><tr>{head.map((h, j) => T.th(j))}</tr></thead>
+        <tbody>{T.tampil.map(it => <tr key={it.i}>{it.r.map((c, j) => <td key={j} className={String(head[j]).match(/Uraian|Kronologis|Penyebab|Deskripsi|Catatan|Nama/) ? 'lap-wrap' : undefined}>{c}</td>)}</tr>)}</tbody></table>
+        {!T.tampil.length && <div className="no-results">{rows.length && T.adaFilter ? 'Tidak ada data yang cocok dengan filter ini.' : empty}</div>}</div>
+    </>
+  );
+};
 
 export function Kinerja({ rows, month, year, canWrite, onTarget, onEditData, catatan }) {
   return (

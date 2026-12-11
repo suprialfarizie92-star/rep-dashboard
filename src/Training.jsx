@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
+import { useTabelPintar } from './TabelPintar.jsx';
 import { DEPT, fmt, norm, resignedChecker, val } from './utils.js';
 import { computeTraining, idOf, isPlanned } from './training.js';
 import { TrainingBaruDialog, useFlash } from './QuickDialogs.jsx';
@@ -35,6 +36,15 @@ export default function Training({ data, loading, onRefresh, onOpen }) {
     [T, asc, only]
   );
   const toggle = s => setOnly(cur => (cur === s ? '' : s));
+
+  // Filter dan urutan ala Excel di judul kolom. Urutan awal: pencapaian terendah dulu.
+  const HEAD = ['Training', 'Kategori', 'Plan', 'Aktual', 'Sisa', 'Pencapaian', 'Status'];
+  const TP = useTabelPintar({
+    head: HEAD, items: rows,
+    teks: (it, j) => [it.name, it.cat, it.plan, it.aktual, it.sisa, `${fmt(it.pct, 0)}%`, it.status][j],
+    nilai: (it, j) => (j === 2 ? it.plan : j === 3 ? it.aktual : j === 4 ? it.sisa : j === 5 ? it.pct : undefined)
+  });
+  const tampil = TP.tampil;
 
   return (
     <div className="page-content dash">
@@ -74,17 +84,17 @@ export default function Training({ data, loading, onRefresh, onOpen }) {
         ) : !T.items.length ? (
           <div className="empty-state"><strong>Belum ada data TNA</strong><span>Impor sheet TNA_Plan dan TNA_Realisasi terlebih dahulu.</span></div>
         ) : (
+          <>
+          {TP.bar}
           <div className="tr-scroll">
             <table className="ttable">
               <thead>
                 <tr>
-                  <th>Training</th><th>Kategori</th><th className="num">Plan</th><th className="num">Aktual</th><th className="num">Sisa</th>
-                  <th><button type="button" className="sortbtn" onClick={() => setAsc(a => !a)}>Pencapaian {asc ? '▲' : '▼'}</button></th>
-                  <th>Status</th><th>Aksi</th>
+                  {TP.th(0)}{TP.th(1)}{TP.th(2, { className: 'num' })}{TP.th(3, { className: 'num' })}{TP.th(4, { className: 'num' })}{TP.th(5)}{TP.th(6)}<th>Aksi</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map(it => {
+                {tampil.map(it => {
                   const isOpen = expanded === it.name;
                   const ids = new Set(it.pending.map(p => p.id));
                   return (
@@ -123,8 +133,9 @@ export default function Training({ data, loading, onRefresh, onOpen }) {
                 })}
               </tbody>
             </table>
-            {!rows.length && <div className="no-results">Tidak ada training dengan status ini.</div>}
+            {!tampil.length && <div className="no-results">{rows.length && TP.adaFilter ? 'Tidak ada training yang cocok dengan filter ini.' : 'Tidak ada training dengan status ini.'}</div>}
           </div>
+          </>
         )}
       </section>
     </div>

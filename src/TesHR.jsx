@@ -1,3 +1,4 @@
+import { useTabelPintar } from './TabelPintar.jsx';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import * as XLSX from 'xlsx';
@@ -560,6 +561,13 @@ function SoalTab({ soal, muat, notify }) {
     return soal.filter(x => (!kat || x.kategori === kat) && (!aktifSaja || String(x.aktif) === aktifSaja) && (!n || norm(x.pertanyaan).includes(n)));
   }, [soal, q, kat, aktifSaja]);
 
+  // Filter dan urutan ala Excel di judul kolom.
+  const HEAD = ['Soal', 'Kategori', 'Jabatan', 'Kunci jawaban', 'Status'];
+  const TP = useTabelPintar({
+    head: HEAD, items: rows,
+    teks: (x, j) => [x.pertanyaan, x.kategori, x.jabatan || 'Umum', `${'ABCDEF'[x.kunci] || ''}. ${x.pilihan?.[x.kunci] ?? ''}`.trim(), x.aktif ? 'Aktif' : 'Nonaktif'][j]
+  });
+
   const ubahAktif = async x => {
     try { await ok(supabase.from('tes_soal').update({ aktif: !x.aktif }).eq('id', x.id)); await muat(); } catch (e) { notify({ err: e.message }); }
   };
@@ -575,10 +583,12 @@ function SoalTab({ soal, muat, notify }) {
         <label className="btn light mini" style={{ cursor: 'pointer' }}>Impor Excel<input type="file" accept=".xlsx,.xls" onChange={bacaFile} style={{ display: 'none' }} /></label>
         <button type="button" className="btn primary mini" onClick={() => setEdit({})}>+ Soal baru</button>
       </div>
+      {TP.bar}
+      <>
       <div className="tr-scroll">
         <table className="ttable">
-          <thead><tr><th>Soal</th><th>Kategori</th><th>Jabatan</th><th>Kunci jawaban</th><th>Status</th><th>Aksi</th></tr></thead>
-          <tbody>{rows.map(x => (
+          <thead><tr>{HEAD.map((h, j) => TP.th(j))}<th>Aksi</th></tr></thead>
+          <tbody>{TP.tampil.map(x => (
             <tr key={x.id}>
               <td><span className="tes-q-text">{x.pertanyaan}</span></td>
               <td className="muted-cell">{x.kategori || '—'}</td>
@@ -589,8 +599,9 @@ function SoalTab({ soal, muat, notify }) {
             </tr>
           ))}</tbody>
         </table>
-        {!rows.length && <div className="no-results">Tidak ada soal yang cocok.</div>}
+        {!TP.tampil.length && <div className="no-results">Tidak ada soal yang cocok.</div>}
       </div>
+      </>
       {impor && <ImporSoal rows={impor} ada={soal} onClose={() => setImpor(null)} onDone={async n => { setImpor(null); await muat(); notify({ ok: `${n} soal diimpor. Buat atau cek paket tes untuk jabatan ini di tab Paket tes.` }); }} notify={notify} />}
       {edit && <SoalForm soal={edit} jabatanList={[...new Set(soal.map(x => x.jabatan).filter(Boolean))]} kategoriList={kategori} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await muat(); notify({ ok: 'Soal tersimpan.' }); }} notify={notify} />}
     </section>

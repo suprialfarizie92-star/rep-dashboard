@@ -1,3 +1,4 @@
+import { useTabelPintar } from './TabelPintar.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { fmt, licenseDocs, norm, toDate, val } from './utils.js';
@@ -135,6 +136,15 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, tab, type, q, sort, win, bm, by, acuan]);
 
+  // Filter dan urutan ala Excel di judul kolom. Urutan awal tetap mengikuti sisa waktu (dari `rows`).
+  const HEAD = ['Nama', 'Jabatan', 'Lisensi', 'Berlaku s.d.', 'Sisa waktu', 'Status'];
+  const T = useTabelPintar({
+    head: HEAD, items: rows,
+    teks: (it, j) => [it.nama, it.jabatan, it.type, it.exp ? `${String(it.exp.getDate()).padStart(2, '0')}/${String(it.exp.getMonth() + 1).padStart(2, '0')}/${it.exp.getFullYear()}` : '', it.left === null || it.left === undefined ? '' : sisa(it.left), LABEL[statusOf(it)]][j],
+    nilai: (it, j) => (j === 2 ? (TYPE_ORDER.indexOf(it.type) < 0 ? 99 : TYPE_ORDER.indexOf(it.type)) : j === 3 ? (it.exp ? it.exp.getTime() : null) : j === 4 ? it.left : j === 5 ? STATUS_ORDER.indexOf(statusOf(it)) : undefined)
+  });
+  const tampil = T.tampil;
+
   // "Perpanjang" membuka dialog; tanggal baru langsung disimpan ke kolom lisensi karyawan itu.
   const [ext, setExt] = useState(null);
   const [done, setDone] = useState('');
@@ -195,20 +205,18 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh }) 
         {loading && !data.length ? (
           <div className="loading-state"><div className="spinner" />Memuat data...</div>
         ) : (
+          <>
+          {T.bar}
           <div className="tr-scroll">
             <table className="ttable">
               <thead>
                 <tr>
-                  {[['nama', 'Nama'], ['jabatan', 'Jabatan'], ['type', 'Lisensi'], ['exp', 'Berlaku s.d.'], ['left', 'Sisa waktu'], ['status', 'Status']].map(([k, label]) => (
-                    <th key={k} aria-sort={sort.k === k ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                      <button type="button" className="sortbtn" title="Klik untuk mengurutkan" onClick={() => setSort(c => (c.k === k ? { k, dir: -c.dir } : { k, dir: 1 }))}>{label} {sort.k === k ? (sort.dir === 1 ? '▲' : '▼') : <span style={{ opacity: .35 }}>↕</span>}</button>
-                    </th>
-                  ))}
+                  {HEAD.map((h, j) => T.th(j))}
                   {canWrite && <th>Aksi</th>}
                 </tr>
               </thead>
               <tbody>
-                {rows.map(it => {
+                {tampil.map(it => {
                   const s = statusOf(it);
                   return (
                     <tr key={it.k}>
@@ -224,8 +232,9 @@ export default function Lisensi({ data, loading, canWrite, preset, onRefresh }) 
                 })}
               </tbody>
             </table>
-            {!rows.length && <div className="no-results">{all.length ? 'Tidak ada lisensi yang cocok dengan filter ini.' : 'Belum ada tanggal lisensi di Data Karyawan. Pastikan kolom Authority, Escorting, HighRisk, PowerTools, Simper, atau Simpol berisi tanggal berlaku.'}</div>}
+            {!tampil.length && <div className="no-results">{all.length ? 'Tidak ada lisensi yang cocok dengan filter ini.' : 'Belum ada tanggal lisensi di Data Karyawan. Pastikan kolom Authority, Escorting, HighRisk, PowerTools, Simper, atau Simpol berisi tanggal berlaku.'}</div>}
           </div>
+          </>
         )}
       </section>
     </div>

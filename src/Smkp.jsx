@@ -1,3 +1,4 @@
+import { useTabelPintar } from './TabelPintar.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import Icon from './Icon.jsx';
@@ -278,6 +279,13 @@ function Tindak({ S, now, canWrite, setStatus, saveRow }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [S.temuan, q, st, jn, el, lw]);
   const sisa = t => { const d = toIso(t['Due Date']); if (!d || isDone(t)) return null; const diff = Math.round((new Date(`${d}T00:00:00`) - now) / 86400000); return diff; };
+  // Filter dan urutan ala Excel di judul kolom (urutan awal: nomor temuan).
+  const HEAD = ['No', 'Catatan temuan', 'Jenis', 'Tindakan perbaikan', 'Departemen', 'PIC', 'Tenggat', 'Re-audit', 'Status'];
+  const TP = useTabelPintar({
+    head: HEAD, items: rows, tanpaFilter: [0],
+    teks: (t, k) => [t.No, t['Catatan Temuan'], t['Jenis Temuan'], t['Tindakan Perbaikan'], t.Departemen, [t['PIC 1'], t['PIC 2'], t['PIC 3']].filter(Boolean).join(', '), fmtDate(toIso(t['Due Date'])), fmtDate(toIso(t['Tanggal Re-Audit'])), t.Status || 'Belum'][k],
+    nilai: (t, k) => (k === 0 ? Number(t.No) : k === 6 ? toIso(t['Due Date']) : k === 7 ? toIso(t['Tanggal Re-Audit']) : undefined)
+  });
 
   return (
     <section className="panel tr-panel">
@@ -289,10 +297,12 @@ function Tindak({ S, now, canWrite, setStatus, saveRow }) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '.75rem' }}><input type="checkbox" checked={lw} onChange={e => setLw(e.target.checked)} /> Hanya yang terlambat</label>
         <span className="count">{rows.length} item</span>
       </div>
+      {TP.bar}
+      <>
       <div className="tr-scroll">
         <table className="ttable">
-          <thead><tr><th>No</th><th>Catatan temuan</th><th>Jenis</th><th>Tindakan perbaikan</th><th>Departemen</th><th>PIC</th><th>Tenggat</th><th>Re-audit</th><th>Status</th>{canWrite && <th>Aksi</th>}</tr></thead>
-          <tbody>{rows.map(t => {
+          <thead><tr>{HEAD.map((h, k) => TP.th(k))}{canWrite && <th>Aksi</th>}</tr></thead>
+          <tbody>{TP.tampil.map(t => {
             const s = sisa(t);
             return (
               <tr key={t.row_index}>
@@ -312,8 +322,9 @@ function Tindak({ S, now, canWrite, setStatus, saveRow }) {
             );
           })}</tbody>
         </table>
-        {!rows.length && <div className="no-results">Tidak ada item yang cocok dengan filter ini.</div>}
+        {!TP.tampil.length && <div className="no-results">Tidak ada item yang cocok dengan filter ini.</div>}
       </div>
+      </>
       {edit && <EditTL row={edit} onClose={() => setEdit(null)} onSave={async patch => { if (await saveRow(edit, patch)) setEdit(null); }} />}
     </section>
   );

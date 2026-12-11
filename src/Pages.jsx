@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { getKey, digits } from './KandidatForm.jsx';
 import { DAY, avg, daysLeft, fmt, isLicense, norm, num, toDate, today, val, yearOf, resignedChecker } from './utils.js';
 import AtrUpdate from './AtrUpdate.jsx';
+import { teksNode, useTabelPintar } from './TabelPintar.jsx';
 import UnitDates from './UnitDates.jsx';
 import { KompetensiDialog, KontrakDialog, KebutuhanDialog, PicaDialog, RiwayatDialog, useFlash } from './QuickDialogs.jsx';
 import './dashboard.css';
@@ -82,25 +83,24 @@ function Columns({ items, max, base = 0 }) {
   })}</div>;
 }
 
-function Tbl({ cols, rows: rowsIn, onRow, empty }) { // semua baris tampil, tabel menggulir otomatis
-  const [sk, setSk] = useState(null); // { h: judul kolom, dir: 1 naik | -1 turun }
-  const rows = useMemo(() => {
-    const c = sk && cols.find(x => x.h === sk.h);
-    if (!c || !c.sort) return rowsIn;
-    const empty = v => v === null || v === undefined || v === '';
-    return [...rowsIn].sort((a, b) => { const x = c.sort(a); const y = c.sort(b); if (empty(x)) return empty(y) ? 0 : 1; if (empty(y)) return -1; return (x > y ? 1 : x < y ? -1 : 0) * sk.dir; });
-  }, [rowsIn, cols, sk]);
-  const klik = h => setSk(cur => (!cur || cur.h !== h ? { h, dir: 1 } : cur.dir === 1 ? { h, dir: -1 } : null));
+function Tbl({ cols, rows: rowsIn, onRow, empty }) { // semua baris tampil, tabel menggulir otomatis; judul kolom bisa diurutkan dan disaring
+  const head = cols.map(c => c.h);
+  const T = useTabelPintar({
+    head, items: rowsIn,
+    teks: (r, j) => teksNode(cols[j].r(r)),
+    nilai: (r, j) => (cols[j].sort ? cols[j].sort(r) : undefined)
+  });
+  const rows = T.tampil;
   return <>
+    {T.bar}
     <div className="tr-scroll" style={{ maxHeight: 560 }}>
       <table className="ttable">
-        <thead><tr>{cols.map(c => <th key={c.h} className={c.num ? 'num' : ''} aria-sort={c.sort && sk?.h === c.h ? (sk.dir === 1 ? 'ascending' : 'descending') : undefined}>
-          {c.sort ? <button type="button" onClick={() => klik(c.h)} title="Klik untuk mengurutkan" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textTransform: 'inherit', letterSpacing: 'inherit' }}>{c.h} {sk?.h === c.h ? (sk.dir === 1 ? '▲' : '▼') : '↕'}</button> : c.h}</th>)}</tr></thead>
+        <thead><tr>{cols.map((c, j) => T.th(j, { className: c.num ? 'num' : '' }))}</tr></thead>
         <tbody>{rows.map(r => (
           <tr key={r.k} className={onRow ? 'trow' : ''} onClick={onRow ? () => onRow(r) : undefined}>{cols.map(c => <td key={c.h} className={c.num ? 'num' : ''}>{c.r(r)}</td>)}</tr>
         ))}</tbody>
       </table>
-      {!rows.length && <div className="no-results">{empty || 'Tidak ada data yang cocok dengan filter ini.'}</div>}
+      {!rows.length && <div className="no-results">{rowsIn.length && T.adaFilter ? 'Tidak ada data yang cocok dengan filter ini.' : (empty || 'Tidak ada data yang cocok dengan filter ini.')}</div>}
     </div>
   </>;
 }
