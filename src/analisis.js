@@ -1,7 +1,7 @@
 import { hitungPengingat } from './pengingat.js';
 import { computeTraining, groupsOf } from './training.js';
 import { DEPT, isResigned, norm, resignedChecker, today, toDate, val } from './utils.js';
-import { MOD_ABSENSI, adalahMagang, bacaKonfig, grupDari, hariDalam, hariList, hitungKpi, pencocokAmodi } from './absensi.js';
+import { MOD_ABSENSI, adalahMagang, bacaKonfig, grupDari, hariDalam, hariList, hitungKpi, nk, pencocokAmodi, rekap } from './absensi.js';
 
 const TERTUTUP = /closed|close|selesai|done|complete|tuntas|sudah/i;
 const potong = (s, n = 80) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -234,4 +234,50 @@ export function ringkasanBulanan(data) {
   const tr = kepatuhanTraining(semua);
   const picTerlewat = tl.grup.filter(g => g.terlewat > 0 && g.pic !== 'Tanpa PIC').slice(0, 5).map(g => ({ pic: g.pic, terlewat: g.terlewat }));
   return { periode, atr, aktif: turn.aktif, jatuhTempo, tindak: { terbuka: tl.totalItem, terlewat: tl.totalTerlewat, picTerlewat }, turnover: { tahun: t.getFullYear(), total: turn.total, tingkat: turn.tingkat }, training: tr.total.plan ? { plan: tr.total.plan, aktual: tr.total.aktual, rate: tr.total.rate } : null, tanggal: t };
+}
+
+/**
+ * Karyawan yang perlu perhatian dari absensi: alpa pada bulan terakhir, ATR pribadi rendah, alpa berulang dalam 3 bulan,
+ * atau izin dan sakit yang banyak. Hasil: {periode, items:[{nama, jabatan, alpa, sakit, izin, atr, bulanAlpa, flags, skor, row}]}.
+ */
+export function perluPerhatian(data, { minAlpa = 2, batasAtr = 0.9, minIzinSakit = 6 } = {}) {
+  const semua = data || [];
+  const baris = semua.filter(x => x.module === MOD_ABSENSI && x.data?.Periode && x.data?.Tipe !== 'konfig' && !adalahMagang(x.data.Jabatan));
+  const periodes = [...new Set(baris.map(x => x.data.Periode))].sort();
+  if (!periodes.length) return { periode: null, items: [] };
+  const periode = periodes[periodes.length - 1];
+  const riwayat = periodes.slice(-3);
+  const kary = semua.filter(x => x.module === 'Data_Karyawan').map(x => {
+    const d = x.data || {};
+    return { x, resign: isResigned(d), nama: String(val(d, 'Nama', 'NAMA') ?? '').trim(), jabatan: String(val(d, 'Jabatan') ?? '').trim(), dept: String(val(d, ...DEPT) ?? '').trim(), amodi: String(val(d, 'AMODI', 'Amodi') ?? '').trim() };
+  });
+  const cocok = pencocokAmodi(kary); const perAmodi = new Map(kary.filter(k => k.amodi).map(k => [k.amodi.toLowerCase(), k]));
+  const kenal = r => {
+    const manual = String(r.AMODI ?? '').trim();
+    const m = manual ? { amodi: manual } : cocok(String(r.Nama ?? ''), String(r.Jabatan ?? ''));
+    const k = m?.amodi ? perAmodi.get(String(m.amodi).toLowerCase()) : null;
+    return { k, kunci: m?.amodi ? String(m.amodi).toLowerCase() : `n:${nk(r.Nama)}` };
+  };
+  const alpaPer = new Map(); // kunci -> jumlah bulan (dari 3 terakhir) yang ada alpa
+  riwayat.forEach(p => baris.filter(x => x.data.Periode === p).forEach(x => {
+    const { kunci } = kenal(x.data);
+    if (rekap(hariList(x.data, hariDalam(p))).A > 0) alpaPer.set(kunci, (alpaPer.get(kunci) || 0) + 1);
+  }));
+  const items = [];
+  baris.filter(x => x.data.Periode === periode).forEach(x => {
+    const { k, kunci } = kenal(x.data);
+    if (k && k.resign) return;
+    const r = rekap(hariList(x.data, hariDalam(periode)));
+    const izin = r.P1 + r.P2 + r.P3; const sakit = r.S + r.SC; const bulanAlpa = alpaPer.get(kunci) || 0;
+    const flags = [];
+    if (r.A >= minAlpa) flags.push(`Alpa ${r.A} hari`);
+    if (r.atr !== null && r.atr < batasAtr) flags.push(`ATR ${(r.atr * 100).toFixed(1)}%`);
+    if (bulanAlpa >= 2) flags.push(`Alpa di ${bulanAlpa} dari ${riwayat.length} bulan terakhir`);
+    if (izin + sakit >= minIzinSakit) flags.push(`Izin/sakit ${izin + sakit} hari`);
+    if (!flags.length) return;
+    const skor = r.A * 3 + izin + sakit + (r.atr !== null && r.atr < batasAtr ? Math.round((batasAtr - r.atr) * 100) : 0) + (bulanAlpa >= 2 ? 5 : 0);
+    items.push({ nama: String(x.data.Nama ?? '—'), jabatan: k?.jabatan || String(x.data.Jabatan ?? ''), alpa: r.A, sakit, izin, atr: r.atr, bulanAlpa, flags, skor, row: k ? k.x : null });
+  });
+  items.sort((a, b) => b.skor - a.skor || a.nama.localeCompare(b.nama));
+  return { periode, items, batasAtr, minAlpa };
 }

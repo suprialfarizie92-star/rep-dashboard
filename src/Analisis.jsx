@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
-import { analisisTurnover, buatIcs, cekKualitas, kepatuhanTraining, kumpulJatuhTempo, ringkasanBulanan, tindakLanjutPic, trenAtrGrup } from './analisis.js';
+import { analisisTurnover, buatIcs, cekKualitas, kepatuhanTraining, kumpulJatuhTempo, perluPerhatian, ringkasanBulanan, tindakLanjutPic, trenAtrGrup } from './analisis.js';
 import './dashboard.css';
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -327,6 +327,27 @@ function Ringkasan({ data }) {
   );
 }
 
+function Perhatian({ data, onProfil, onGo }) {
+  const H = useMemo(() => perluPerhatian(data), [data]);
+  if (!H.periode) return <div className="no-results">Belum ada data absensi yang bisa dibaca akun ini.</div>;
+  const [y, m] = H.periode.split('-').map(Number);
+  return (
+    <section className="panel" style={{ padding: 14 }}>
+      <p className="subtle" style={{ marginTop: 0 }}>Absensi {BULAN[m - 1]} {y}: {H.items.length} orang perlu diperhatikan. Syarat: alpa {H.minAlpa} hari atau lebih, ATR pribadi di bawah {Math.round(H.batasAtr * 100)}%, alpa di 2 dari 3 bulan terakhir, atau izin dan sakit 6 hari atau lebih. Ini bahan pertimbangan, bukan keputusan; cek dulu alasan sebenarnya sebelum pembinaan.</p>
+      {!H.items.length ? <p className="subtle">Tidak ada yang memenuhi syarat bulan ini.</p> :
+        <div className="tr-scroll"><table className="ttable"><thead><tr><th>Nama</th><th>Jabatan</th><th className="num">Alpa</th><th className="num">Izin</th><th className="num">Sakit</th><th className="num">ATR</th><th>Catatan</th></tr></thead>
+          <tbody>{H.items.map((i, n) => <tr key={`${i.nama}-${n}`}>
+            <td>{i.row && onProfil ? <button type="button" className="btn light mini" onClick={() => onProfil(i.row)}>{i.nama}</button> : <strong>{i.nama}</strong>}</td>
+            <td>{i.jabatan || '—'}</td>
+            <td className="num" style={{ background: i.alpa >= H.minAlpa ? 'rgba(220,60,60,.2)' : undefined }}>{i.alpa}</td>
+            <td className="num">{i.izin}</td><td className="num">{i.sakit}</td>
+            <td className="num" style={{ background: panas(i.atr === null ? null : i.atr >= 0.9 ? 1 : i.atr >= 0.8 ? 0.7 : 0.3) }}>{pct(i.atr)}</td>
+            <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{i.flags.join('; ')}</td></tr>)}</tbody></table></div>}
+      {onGo && <p style={{ margin: '10px 0 0' }}><button type="button" className="btn light mini" onClick={() => onGo('REKAP_SP')}>Buka Pembinaan Karyawan</button></p>}
+    </section>
+  );
+}
+
 export default function Analisis({ data, loading, onGo, onProfil, bolehTulis, onRefresh }) {
   const [tab, setTab] = useState('kalender');
   return (
@@ -336,13 +357,14 @@ export default function Analisis({ data, loading, onGo, onProfil, bolehTulis, on
         <button type="button" aria-pressed={tab === 'ringkasan'} onClick={() => setTab('ringkasan')}>Ringkasan REP INDO</button>
         <button type="button" aria-pressed={tab === 'kalender'} onClick={() => setTab('kalender')}>Kalender jatuh tempo</button>
         <button type="button" aria-pressed={tab === 'pic'} onClick={() => setTab('pic')}>Tindak lanjut per PIC</button>
+        <button type="button" aria-pressed={tab === 'perhatian'} onClick={() => setTab('perhatian')}>Perlu perhatian</button>
         <button type="button" aria-pressed={tab === 'turnover'} onClick={() => setTab('turnover')}>Turnover</button>
         <button type="button" aria-pressed={tab === 'training'} onClick={() => setTab('training')}>Kepatuhan training</button>
         <button type="button" aria-pressed={tab === 'tren'} onClick={() => setTab('tren')}>Tren ATR per grup</button>
         <button type="button" aria-pressed={tab === 'kualitas'} onClick={() => setTab('kualitas')}>Kualitas data</button>
       </div>
       {loading && !(data || []).length ? <div className="loading-state"><div className="spinner" />Memuat data...</div>
-        : tab === 'ringkasan' ? <Ringkasan data={data} /> : tab === 'kalender' ? <Kalender data={data} onGo={onGo} /> : tab === 'pic' ? <TindakLanjut data={data} onGo={onGo} bolehTulis={bolehTulis} onRefresh={onRefresh} /> : tab === 'turnover' ? <Turnover data={data} /> : tab === 'training' ? <Training data={data} /> : tab === 'tren' ? <Tren data={data} /> : <Kualitas data={data} onProfil={onProfil} />}
+        : tab === 'ringkasan' ? <Ringkasan data={data} /> : tab === 'kalender' ? <Kalender data={data} onGo={onGo} /> : tab === 'pic' ? <TindakLanjut data={data} onGo={onGo} bolehTulis={bolehTulis} onRefresh={onRefresh} /> : tab === 'perhatian' ? <Perhatian data={data} onProfil={onProfil} onGo={onGo} /> : tab === 'turnover' ? <Turnover data={data} /> : tab === 'training' ? <Training data={data} /> : tab === 'tren' ? <Tren data={data} /> : <Kualitas data={data} onProfil={onProfil} />}
     </div>
   );
 }
