@@ -20,6 +20,7 @@ import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
 import { backupReminder } from './backup.js';
 import FotoKartu, { ambil as ambilKolom } from './FotoKartu.jsx';
 import ColumnFilter, { urutNilai } from './ColumnFilter.jsx';
+import FilterHp from './FilterHp.jsx';
 import FotoMassal from './FotoMassal.jsx';
 import Pengingat from './Pengingat.jsx';
 import { arrangeEmployee, virtualValue } from './employeeColumns.js';
@@ -688,6 +689,10 @@ const alignOf = (col) => {
   };
   const kartuHp = (
     <div className="mc-list">
+      <div className="mc-bar">
+        <FilterHp kolom={kolomKartu.map(c => ({ key: c, label: labelKolom(c) }))} getOptions={optionsFor} filters={colFilters} onChange={setFilter} />
+        <span className="mc-count">{filtered.length.toLocaleString('id-ID')} baris</span>
+      </div>
       {pageRows.map((row, ri) => {
         const lain = kolomKartu.filter(c => c !== kolomJudul);
         const ringkas = lain.filter(c => nilaiKartu(row, c, ri) !== '—').slice(0, 3);
