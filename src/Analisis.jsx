@@ -9,7 +9,7 @@ const tglPendek = d => `${String(d.getDate()).padStart(2, '0')} ${BULAN[d.getMon
 const panas = v => (v === null || v === undefined ? 'transparent' : v >= 0.9 ? 'rgba(34,160,90,.22)' : v >= 0.6 ? 'rgba(235,160,30,.25)' : 'rgba(220,60,60,.25)');
 
 const hariIniIso = () => { const d = new Date(Date.now() - 12 * 3600 * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const WARNA_JENIS = { Lisensi: '#2563eb', Kontrak: '#7c3aed', Kompetensi: '#0d9488', 'Kendaraan & unit': '#d97706', PICA: '#db2777', 'MOM KKP': '#64748b', 'Temuan SMKP': '#dc2626' };
+const WARNA_JENIS = { Lisensi: '#2563eb', Kontrak: '#7c3aed', Kompetensi: '#0d9488', 'Kendaraan & unit': '#d97706', PICA: '#db2777', 'MOM KKP': '#64748b', 'Temuan SMKP': '#dc2626', 'SP berakhir': '#b45309' };
 const warnaJenis = j => WARNA_JENIS[j] || '#64748b';
 const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 

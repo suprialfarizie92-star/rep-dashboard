@@ -9,7 +9,7 @@ const geser = (t, hari) => new Date(t.getFullYear(), t.getMonth(), t.getDate() +
 
 /**
  * Semua tanggal jatuh tempo dalam satu daftar: lisensi, kontrak, kompetensi, kendaraan dan unit,
- * serta PICA, MOM KKP, dan temuan SMKP yang belum ditutup.
+ * serta PICA, MOM KKP, dan temuan SMKP yang belum ditutup, ditambah masa berlaku SP yang masih aktif (bila akun boleh membaca data pembinaan).
  * Hasil: [{tgl:Date, left, jenis, nama, detail, menu}]
  */
 export function kumpulJatuhTempo(data) {
@@ -24,6 +24,16 @@ export function kumpulJatuhTempo(data) {
       const tgl = new Date(d.getFullYear(), d.getMonth(), d.getDate());
       out.push({ tgl, left: Math.round((tgl - t) / 86400000), jenis, nama: potong(val(r, judul) || '—', 70), detail: val(r, pic) ? `PIC ${val(r, pic)}` : 'Belum ditutup', menu });
     });
+  });
+  // Masa berlaku SP / surat teguran yang masih aktif (yang sudah lewat tidak ditampilkan, karena itu bukan tunggakan).
+  (data || []).filter(x => x.module === 'REKAP_SP').forEach(x => {
+    const r = x.data || {};
+    if (/expired|selesai|batal|dicabut/i.test(String(val(r, 'STATUS') ?? ''))) return;
+    const d = toDate(val(r, 'MASA BERLAKU')); if (!d) return;
+    const tgl = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const left = Math.round((tgl - t) / 86400000); if (left < 0) return;
+    const jenis = String(val(r, 'JENIS PEMBINAAN') ?? '').trim() || 'Pembinaan';
+    out.push({ tgl, left, jenis: 'SP berakhir', nama: String(val(r, 'NAMA', 'Nama') ?? '—').trim(), detail: `${jenis} berakhir${val(r, 'JABATAN') ? ` · ${val(r, 'JABATAN')}` : ''}`, menu: 'REKAP_SP' });
   });
   return out.sort((a, b) => a.tgl - b.tgl);
 }
