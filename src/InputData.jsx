@@ -8,6 +8,9 @@ const CERTS = [['LV', 'LV'], ['Bus', 'BUS'], ['P360', 'P360/CWE'], ['FMX420', 'F
 const LICENSES = [['Simpol', 'Simpol'], ['Simper', 'Simper'], ['Authority', 'Authority'], ['Escorting', 'Escorting'], ['HighRisk', 'HighRisk'], ['PowerTools', 'PowerTools']];
 const isOn = v => { const s = String(v ?? '').trim().toLowerCase(); return s !== '' && !['0', '-', 'false', 'tidak', 'no', 'n'].includes(s); };
 const F = (key, label, o = {}) => ({ key, label, ...o });
+// Kunci AMODI di database bisa 'Amodi' (bukan 'AMODI'). Dibaca tanpa membedakan huruf besar kecil.
+const kunciAmodiDari = d => Object.keys(d || {}).find(k => k.toLowerCase() === 'amodi');
+const amodiOf = d => { const k = kunciAmodiDari(d); return k === undefined ? '' : String(d[k] ?? '').trim(); };
 
 const SECTIONS = [
   ['Identitas kerja', [
@@ -79,6 +82,7 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
   const fill = useCallback((row, privMap) => {
     const base = { ...(row?.data || {}), ...(privMap?.[row?.row_index] || {}) };
     const akhirAsli = String(base['Akhir Kontrak'] ?? '').trim();
+    if (!String(base.AMODI ?? '').trim()) base.AMODI = amodiOf(base);
     DATE_KEYS.forEach(k => { base[k] = toDate(base[k]) || ''; });
     initForm.current = base;
     setForm(base);
@@ -170,8 +174,11 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       CERTS.forEach(([k]) => { if (certs[k] !== isOn(editing?.data?.[k])) out[k] = certs[k] ? CERT_ON : ''; else if (editing) out[k] = editing.data?.[k] ?? ''; });
       const amodi = String(out.AMODI || '').trim();
       if (!amodi || !String(out.Nama || '').trim() || !String(out.Jabatan || '').trim()) throw new Error('AMODI, nama, dan jabatan wajib diisi.');
-      if (!editing && rows.some(r => String(r.data?.AMODI || '').trim().toLowerCase() === amodi.toLowerCase())) throw new Error('AMODI sudah dipakai karyawan lain.');
+      if (!editing && rows.some(r => amodiOf(r.data).toLowerCase() === amodi.toLowerCase())) throw new Error('AMODI sudah dipakai karyawan lain.');
       if (out['Tanggal Resign'] && !String(editing?.data?.['Tanggal Resign'] ?? '').trim() && !window.confirm('Tanggal resign diisi. Karyawan ini akan dianggap sudah resign, tidak tampil lagi di tabel Data Karyawan, dan dicatat di Turnover.\n\nSimpan?')) { setBusy(false); return; }
+      // Simpan AMODI di kunci yang sama dengan data yang sudah ada (mis. 'Amodi'), supaya tidak muncul kolom ganda.
+      const kunciPakai = (editing && kunciAmodiDari(editing.data)) || rows.map(r => kunciAmodiDari(r.data)).find(Boolean) || 'AMODI';
+      if (kunciPakai !== 'AMODI') { out[kunciPakai] = out.AMODI; delete out.AMODI; }
       const pub = out; // semua isian disimpan di app_data
       let rowIndex = editing?.row_index;
       if (editing) {
@@ -185,7 +192,7 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       let note = 'Data berhasil disimpan.';
       if (out['Tanggal Resign']) {
         const rs = await supabase.from('app_data').select('row_index,data').eq('module', 'Data_Resign').range(0, 4999);
-        if (!rs.error && !(rs.data || []).some(x => String(x.data?.AMODI || '').trim().toLowerCase() === amodi.toLowerCase())) {
+        if (!rs.error && !(rs.data || []).some(x => amodiOf(x.data).toLowerCase() === amodi.toLowerCase())) {
           const next = (rs.data || []).reduce((m, x) => Math.max(m, Number(x.row_index) || 0), 0) + 1;
           const ins = await supabase.from('app_data').insert({ module: 'Data_Resign', row_index: next, data: { AMODI: amodi, NRP: out.NRP || '', Nama: out.Nama, Jabatan: out.Jabatan, Departemen: out.Departemen || '', 'Tanggal Masuk': out['Tanggal Masuk'] || '', 'Tanggal Resign': out['Tanggal Resign'], Jenis: out['Jenis Resign'] || '', Keterangan: out.Keterangan || '' } });
           note += ins.error ? ` Catatan resign belum masuk ke Turnover: ${ins.error.message}` : ' Karyawan juga dicatat di Turnover.';
@@ -232,9 +239,9 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       <section className="idbox"><label className="idf"><span>Ubah data karyawan yang sudah ada</span>
         <div className="idrow"><select value={sel} onChange={e => { const r = rows.find(x => x.id === e.target.value); r ? fill(r, priv) : fill(null, priv); }}>
           <option value="">— Karyawan baru —</option>
-          {rows.map(r => <option key={r.id} value={r.id}>{r.data?.Nama} ({r.data?.AMODI}){r.data?.Jabatan ? ` - ${r.data.Jabatan}` : ''}</option>)}
+          {rows.map(r => <option key={r.id} value={r.id}>{r.data?.Nama} ({amodiOf(r.data)}){r.data?.Jabatan ? ` - ${r.data.Jabatan}` : ''}</option>)}
         </select><button type="button" className="btn light" onClick={() => fill(null, priv)}>Kosongkan form</button></div></label>
-        <p className="subtle">{editing ? `Mode: mengubah data ${editing.data?.Nama} (${editing.data?.AMODI}). AMODI tidak bisa diganti.` : 'Mode: menambah karyawan baru.'}</p></section>
+        <p className="subtle">{editing ? `Mode: mengubah data ${editing.data?.Nama} (${amodiOf(editing.data)}). AMODI tidak bisa diganti.` : 'Mode: menambah karyawan baru.'}</p></section>
       {SECTIONS.map(([title, fields, hint]) => <section className="idbox" key={title}><h2>{title}</h2><div className="idgrid">{fields.map(field)}</div>{hint && <p className="subtle">{hint}</p>}</section>)}
       <section className="idbox"><h2>Kontrak</h2>
         <div className="idrow"><label><input type="radio" name="kontrak" checked={kontrak === 'PKWTT'} onChange={() => setKontrak('PKWTT')} /> Tetap (PKWTT)</label>

@@ -23,7 +23,50 @@ function Bagian({ judul, sub, children }) {
 }
 const Kosong = ({ t }) => <p className="subtle" style={{ margin: 0 }}>{t}</p>;
 
-export default function ProfilKaryawan({ row, data, onClose }) {
+const AKSI = { INSERT: 'Tambah', UPDATE: 'Ubah', DELETE: 'Hapus' };
+const waktuLog = t => new Date(t).toLocaleString('id-ID', { timeZone: 'Asia/Makassar', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const nilaiLog = v => (v === null || v === undefined || v === '' ? '(kosong)' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+const PRIBADI_LOG = /nik|npwp|ktp|alamat|telp|phone|bpjs|rekening|email|lahir|agama|keluarga|gaji/i;
+
+// Riwayat perubahan baris Data Karyawan orang ini. Log audit hanya bisa dibaca admin, dan kolom data pribadi disamarkan.
+function RiwayatPerubahan({ row }) {
+  const [buka, setBuka] = useState(false);
+  const [log, setLog] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (!buka || log) return undefined;
+    let on = true;
+    (async () => {
+      const [l, p] = await Promise.all([
+        supabase.from('audit_log').select('id,waktu,user_id,aksi,data_lama,data_baru').eq('module', row.module || 'Data_Karyawan').eq('row_index', row.row_index).order('id', { ascending: false }).limit(50),
+        supabase.from('profiles').select('user_id,display_name,username')
+      ]);
+      if (!on) return;
+      if (l.error) { setErr(l.error.message); return; }
+      const user = Object.fromEntries((p.data || []).map(x => [x.user_id, x.display_name || x.username || 'Pengguna']));
+      setLog((l.data || []).map(x => ({ ...x, oleh: user[x.user_id] || '—' })));
+    })();
+    return () => { on = false; };
+  }, [buka, log, row]);
+  if (!buka) return <button type="button" className="btn light mini" onClick={() => setBuka(true)}>Tampilkan riwayat perubahan</button>;
+  if (err) return <Kosong t={`Gagal memuat: ${err}`} />;
+  if (!log) return <Kosong t="Memuat..." />;
+  if (!log.length) return <Kosong t="Belum ada perubahan tercatat untuk karyawan ini." />;
+  return (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: 260, overflowY: 'auto' }}>
+      {log.map(x => {
+        const kunci = x.aksi === 'UPDATE' ? Object.keys(x.data_baru || {}).filter(k => !PRIBADI_LOG.test(k)) : [];
+        return (
+          <li key={x.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+            <div><strong>{AKSI[x.aksi] || x.aksi}</strong> <small style={{ color: 'var(--text-2)' }}>{waktuLog(x.waktu)} • {x.oleh}</small></div>
+            {x.aksi === 'UPDATE' && (kunci.length ? kunci.map(k => <div key={k} style={{ fontSize: '.75rem' }}>{k}: <span style={{ color: 'var(--text-2)' }}>{nilaiLog(x.data_lama?.[k])}</span> → <b>{nilaiLog(x.data_baru?.[k])}</b></div>) : <div style={{ fontSize: '.75rem', color: 'var(--text-2)' }}>Hanya kolom data pribadi yang berubah (tidak ditampilkan).</div>)}
+          </li>);
+      })}
+    </ul>
+  );
+}
+
+export default function ProfilKaryawan({ row, data, onClose, isAdmin = false }) {
   const d = row.data || {};
   const nama = teks(val(d, 'Nama', 'Nama Karyawan'));
   const target = useMemo(() => ident(d), [d]);
@@ -140,6 +183,8 @@ export default function ProfilKaryawan({ row, data, onClose }) {
             </tbody></table> : <Kosong t="Belum ada data absensi untuk karyawan ini." />}
             {atr && <p className="subtle" style={{ margin: '8px 0 0' }}>ATR di menu ATR: {BULAN3.filter(m => val(atr, m) !== undefined).map(m => `${m} ${teks(val(atr, m))}`).join(' • ') || '—'}{val(atr, 'YTD') !== undefined ? ` • YTD ${teks(val(atr, 'YTD'))}` : ''}</p>}
           </Bagian>
+
+          {isAdmin && <Bagian judul="Riwayat perubahan" sub="khusus admin"><RiwayatPerubahan row={row} /></Bagian>}
 
           <Bagian judul="Dokumen" sub={ada('Data_Dokumen') ? '' : 'tidak ada akses'}>
             {dokKunci.length ? <div className="pf-dok">{dokKunci.map(k => <a key={k} className="foto-badge" href={tautanAman(dok[k])} target="_blank" rel="noopener noreferrer">{k}</a>)}</div> : <Kosong t="Belum ada tautan dokumen." />}

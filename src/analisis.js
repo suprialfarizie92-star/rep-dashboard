@@ -1,6 +1,7 @@
 import { hitungPengingat } from './pengingat.js';
 import { computeTraining, groupsOf } from './training.js';
 import { DEPT, isResigned, norm, resignedChecker, today, toDate, val } from './utils.js';
+import { MOD_ABSENSI, adalahMagang, bacaKonfig, grupDari, hariDalam, hariList, hitungKpi, pencocokAmodi } from './absensi.js';
 
 const TERTUTUP = /closed|close|selesai|done|complete|tuntas|sudah/i;
 const potong = (s, n = 80) => { const t = String(s ?? '').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -62,4 +63,98 @@ export function kepatuhanTraining(data) {
   const baris = depts.map(d => ({ nama: d, ...hitung(r => norm(val(r, ...DEPT)) === norm(d)) }));
   const total = hitung(() => true);
   return { baris, total, kategori: kategori.filter(k => baris.some(b => b.perKat[k]) || total.perKat[k]) };
+}
+
+/**
+ * Pemeriksaan kualitas data. Hasil: [{kode, judul, saran, items:[{nama, detail, row?}]}], hanya yang ada temuannya.
+ * row = baris Data_Karyawan (bisa dibuka ke profil lengkap).
+ */
+export function cekKualitas(data) {
+  const semua = data || [];
+  const t = today();
+  const karyawan = semua.filter(x => x.module === 'Data_Karyawan').map(x => {
+    const d = x.data || {};
+    return { x, d, resign: isResigned(d), nama: String(val(d, 'Nama', 'NAMA') ?? '').trim(), amodi: String(val(d, 'AMODI', 'Amodi') ?? '').trim(), jabatan: String(val(d, 'Jabatan') ?? '').trim(), dept: String(val(d, ...DEPT) ?? '').trim() };
+  });
+  const aktif = karyawan.filter(k => !k.resign);
+  const isu = [];
+  const tambah = (kode, judul, saran, items) => { if (items.length) isu.push({ kode, judul, saran, items }); };
+  const baris = (k, detail) => ({ nama: k.nama || '(tanpa nama)', detail, row: k.x });
+
+  tambah('amodi-kosong', 'AMODI kosong', 'Isi AMODI di Data Karyawan. Tanpa AMODI, pencocokan ke absensi, dokumen, dan ATR bisa meleset.', aktif.filter(k => !k.amodi).map(k => baris(k, k.jabatan || 'Jabatan kosong')));
+  const hitungAmodi = new Map(); aktif.filter(k => k.amodi).forEach(k => hitungAmodi.set(k.amodi.toLowerCase(), (hitungAmodi.get(k.amodi.toLowerCase()) || 0) + 1));
+  tambah('amodi-ganda', 'AMODI dipakai lebih dari satu orang', 'Satu AMODI seharusnya milik satu orang. Periksa salah ketik atau data ganda.', aktif.filter(k => k.amodi && hitungAmodi.get(k.amodi.toLowerCase()) > 1).map(k => baris(k, `AMODI ${k.amodi}`)));
+  tambah('jabatan-kosong', 'Jabatan kosong', 'Isi jabatan supaya masuk ke grup KPI absensi.', aktif.filter(k => !k.jabatan).map(k => baris(k, k.amodi || 'Tanpa AMODI')));
+  tambah('jabatan-tanpa-grup', 'Jabatan belum punya grup KPI absensi', 'Orang ini tidak masuk grup mana pun di KPI per grup (tetap dihitung di total). Tambahkan jabatannya ke daftar grup bila perlu.', aktif.filter(k => k.jabatan && !adalahMagang(k.jabatan) && !grupDari(k.jabatan)).map(k => baris(k, k.jabatan)));
+  tambah('dept-kosong', 'Departemen kosong', 'Isi departemen supaya muncul benar di KPI dan filter.', aktif.filter(k => !k.dept).map(k => baris(k, k.jabatan || '—')));
+  tambah('tanggal', 'Tanggal tidak masuk akal', 'Akhir kontrak sebelum awal kontrak, atau tanggal masuk di masa depan.', aktif.flatMap(k => {
+    const out = []; const awal = toDate(val(k.d, 'Awal Kontrak')); const akhir = toDate(val(k.d, 'Akhir Kontrak')); const masuk = toDate(val(k.d, 'Tanggal Masuk', 'Join Date'));
+    if (awal && akhir && akhir < awal) out.push(baris(k, 'Akhir kontrak lebih awal dari awal kontrak'));
+    if (masuk && masuk > t) out.push(baris(k, 'Tanggal masuk di masa depan'));
+    return out;
+  }));
+
+  // ATR yang tersimpan sebagai teks, misalnya "96,77%". Masih terbaca, tapi lebih rapi bila berupa angka.
+  const bulan = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
+  const atr = [];
+  semua.filter(x => x.module === 'Data_ATR').forEach(x => {
+    const d = x.data || {}; const kunci = Object.keys(d).filter(k => bulan.includes(k.trim().toUpperCase()) || k.trim().toUpperCase() === 'YTD');
+    kunci.forEach(k => { if (typeof d[k] === 'string' && d[k].trim() !== '') atr.push({ nama: String(val(d, 'Nama', 'NAMA') ?? '—'), detail: `${k}: ${d[k]}` }); });
+  });
+  tambah('atr-teks', 'Nilai ATR tersimpan sebagai teks', 'Ganti menjadi angka (mis. 0,9677) lewat "Update ATR bulanan" atau kirim ulang dari Absensi.', atr);
+
+  // Karyawan aktif yang tidak ada di absensi periode terbaru.
+  const absensi = semua.filter(x => x.module === 'Data_Absensi' && x.data?.Periode && x.data?.Tipe !== 'konfig');
+  if (absensi.length) {
+    const periode = absensi.map(x => x.data.Periode).sort().pop();
+    const cocok = pencocokAmodi(karyawan.map(k => ({ nama: k.nama, jabatan: k.jabatan, dept: k.dept, amodi: k.amodi })));
+    const ada = new Set();
+    absensi.filter(x => x.data.Periode === periode && !adalahMagang(x.data.Jabatan)).forEach(x => {
+      const manual = String(x.data.AMODI ?? '').trim(); const m = manual ? { amodi: manual } : cocok(String(x.data.Nama ?? ''), String(x.data.Jabatan ?? ''));
+      if (m?.amodi) ada.add(m.amodi.toLowerCase());
+    });
+    tambah('tanpa-absensi', `Karyawan aktif yang tidak ada di absensi ${periode}`, 'Mungkin karyawan baru setelah file absensi dibuat, atau namanya tidak terbaca cocok. Tambahkan lewat tombol "Orang" di Absensi.', aktif.filter(k => k.amodi && !adalahMagang(k.jabatan) && !ada.has(k.amodi.toLowerCase())).map(k => baris(k, k.jabatan || '—')));
+  }
+  return isu;
+}
+
+/** File kalender (.ics) berisi acara sehari penuh untuk tiap jatuh tempo. Bisa diimpor ke Google Calendar atau kalender HP. */
+export function buatIcs(items) {
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const esc = t => String(t ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const lipat = baris => { const out = []; let b = baris; while (b.length > 70) { out.push(b.slice(0, 70)); b = ` ${b.slice(70)}`; } out.push(b); return out.join('\r\n'); };
+  const now = new Date(); const stamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+  const baris = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//REP Dashboard//Jatuh Tempo//ID', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Jatuh tempo REP'];
+  items.forEach((x, i) => {
+    const akhir = new Date(x.tgl.getFullYear(), x.tgl.getMonth(), x.tgl.getDate() + 1);
+    baris.push('BEGIN:VEVENT', `UID:${ymd(x.tgl)}-${i}-${esc(x.jenis).replace(/[^A-Za-z0-9]/g, '')}@rep-dashboard`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${ymd(x.tgl)}`, `DTEND;VALUE=DATE:${ymd(akhir)}`,
+      lipat(`SUMMARY:${esc(`[${x.jenis}] ${x.nama}`)}`), lipat(`DESCRIPTION:${esc(x.detail || '')}`),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Jatuh tempo besok', 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT');
+  });
+  baris.push('END:VCALENDAR');
+  return baris.join('\r\n');
+}
+
+/** ATR (MTD) tiap grup KPI per bulan, dari Data_Absensi. Hasil: {periodes, target, grup:[{id,nama,nilai:[..]}], total:[..]} */
+export function trenAtrGrup(data) {
+  const semua = data || [];
+  const baris = semua.filter(x => x.module === MOD_ABSENSI && x.data?.Periode && x.data?.Tipe !== 'konfig');
+  const periodes = [...new Set(baris.map(x => x.data.Periode))].sort();
+  const konfig = bacaKonfig(semua);
+  const kary = semua.filter(x => x.module === 'Data_Karyawan').map(x => { const d = x.data || {}; return { nama: String(val(d, 'Nama', 'NAMA') ?? '').trim(), jabatan: String(val(d, 'Jabatan') ?? '').trim(), dept: String(val(d, ...DEPT) ?? '').trim(), amodi: String(val(d, 'AMODI', 'Amodi') ?? '').trim() }; });
+  const cocok = pencocokAmodi(kary); const perAmodi = new Map(kary.filter(k => k.amodi).map(k => [k.amodi.toLowerCase(), k]));
+  const grup = new Map(); const total = [];
+  periodes.forEach((p, pi) => {
+    const n = hariDalam(p);
+    const orang = baris.filter(x => x.data.Periode === p && !adalahMagang(x.data.Jabatan)).map(x => {
+      const manual = String(x.data.AMODI ?? '').trim(); const m = manual ? perAmodi.get(manual.toLowerCase()) : cocok(String(x.data.Nama ?? ''), String(x.data.Jabatan ?? ''));
+      return { jabatan: m?.jabatan || String(x.data.Jabatan ?? ''), hari: hariList(x.data, n) };
+    });
+    const k = hitungKpi(orang, n, konfig.target, konfig.plan, konfig.shift);
+    k.baris.forEach(b => { if (!grup.has(b.id)) grup.set(b.id, { id: b.id, nama: b.nama, nilai: Array(periodes.length).fill(null) }); grup.get(b.id).nilai[pi] = b.mtd; });
+    total.push(k.total.mtd);
+  });
+  return { periodes, target: konfig.target, grup: [...grup.values()], total };
 }

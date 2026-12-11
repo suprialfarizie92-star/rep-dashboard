@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { analisisTurnover, kepatuhanTraining, kumpulJatuhTempo } from './analisis.js';
+import { analisisTurnover, buatIcs, cekKualitas, kepatuhanTraining, kumpulJatuhTempo, trenAtrGrup } from './analisis.js';
 import './dashboard.css';
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -7,49 +7,124 @@ const pct = v => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1
 const tglPendek = d => `${String(d.getDate()).padStart(2, '0')} ${BULAN[d.getMonth()].slice(0, 3)}`;
 const panas = v => (v === null || v === undefined ? 'transparent' : v >= 0.9 ? 'rgba(34,160,90,.22)' : v >= 0.6 ? 'rgba(235,160,30,.25)' : 'rgba(220,60,60,.25)');
 
-function Kalender({ data, onGo }) {
-  const semua = useMemo(() => kumpulJatuhTempo(data), [data]);
-  const sekarang = new Date();
-  const [bln, setBln] = useState({ y: sekarang.getFullYear(), m: sekarang.getMonth() });
-  const jenisList = useMemo(() => [...new Set(semua.map(x => x.jenis))], [semua]);
-  const [mati, setMati] = useState([]);
-  const aktif = semua.filter(x => !mati.includes(x.jenis));
-  const terlewat = aktif.filter(x => x.left < 0 && x.left >= -60);
-  const bulanIni = aktif.filter(x => x.tgl.getFullYear() === bln.y && x.tgl.getMonth() === bln.m && !(x.left < 0 && x.left < -60));
-  const pindah = k => setBln(b => { const d = new Date(b.y, b.m + k, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
-  const per = {}; bulanIni.forEach(x => { const k = x.tgl.getDate(); (per[k] = per[k] || []).push(x); });
-  const hari = Object.keys(per).map(Number).sort((a, b) => a - b);
-  const baris = (x, i) => (
-    <li key={i} style={{ display: 'flex', gap: 10, padding: '5px 0', alignItems: 'baseline' }}>
-      <span style={{ width: 120, color: 'var(--text-2)', fontSize: '.75rem', flexShrink: 0 }}>{x.jenis}</span>
-      <span style={{ flex: 1, minWidth: 0 }}><strong>{x.nama}</strong> <small style={{ color: 'var(--text-2)' }}>{x.detail}</small></span>
-      <span style={{ fontSize: '.75rem', color: x.left < 0 ? 'var(--alert)' : 'var(--text-2)', whiteSpace: 'nowrap' }}>{x.left < 0 ? `Lewat ${-x.left} hari` : x.left === 0 ? 'Hari ini' : `${x.left} hari lagi`}</span>
+const hariIniIso = () => { const d = new Date(Date.now() - 12 * 3600 * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const WARNA_JENIS = { Lisensi: '#2563eb', Kontrak: '#7c3aed', Kompetensi: '#0d9488', 'Kendaraan & unit': '#d97706', PICA: '#db2777', 'MOM KKP': '#64748b', 'Temuan SMKP': '#dc2626' };
+const warnaJenis = j => WARNA_JENIS[j] || '#64748b';
+const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+function Status({ left }) {
+  const kelas = left < 0 ? 'bad' : left <= 7 ? 'warn' : 'ok';
+  return <span className={`kal-pill ${kelas}`}>{left < 0 ? `Lewat ${-left} hari` : left === 0 ? 'Hari ini' : `${left} hari lagi`}</span>;
+}
+
+function Baris({ x, onGo }) {
+  const c = warnaJenis(x.jenis);
+  return (
+    <li className="kal-row">
+      <span className="kal-tag" style={{ color: c, background: `${c}22` }}>{x.jenis}</span>
+      <span className="kal-main"><span className="kal-nama">{x.nama}</span>{x.detail && <span className="kal-detail">{x.detail}</span>}</span>
+      <Status left={x.left} />
       {onGo && <button type="button" className="btn light mini" onClick={() => onGo(x.menu)}>Buka</button>}
     </li>
   );
+}
+
+function Kalender({ data, onGo }) {
+  const semua = useMemo(() => kumpulJatuhTempo(data), [data]);
+  const sekarang = new Date();
+  const hariIni = new Date(sekarang.getFullYear(), sekarang.getMonth(), sekarang.getDate());
+  const [bln, setBln] = useState({ y: sekarang.getFullYear(), m: sekarang.getMonth() });
+  const [pilihHari, setPilihHari] = useState(null);
+  const [pilihJenis, setPilihJenis] = useState(null); // null = semua jenis
+  const [semuaLewat, setSemuaLewat] = useState(false);
+  const jenisList = useMemo(() => [...new Set(semua.map(x => x.jenis))], [semua]);
+  const aktif = pilihJenis ? semua.filter(x => x.jenis === pilihJenis) : semua;
+  const terlewat = aktif.filter(x => x.left < 0 && x.left >= -60).sort((a, b) => b.left - a.left);
+  const bulanIni = aktif.filter(x => x.tgl.getFullYear() === bln.y && x.tgl.getMonth() === bln.m && x.left >= -60);
+  const pindah = k => { setPilihHari(null); setBln(b => { const d = new Date(b.y, b.m + k, 1); return { y: d.getFullYear(), m: d.getMonth() }; }); };
+  const perHari = {}; bulanIni.forEach(x => { const k = x.tgl.getDate(); (perHari[k] = perHari[k] || []).push(x); });
+  const jmlHari = new Date(bln.y, bln.m + 1, 0).getDate();
+  const awalKosong = (new Date(bln.y, bln.m, 1).getDay() + 6) % 7; // minggu mulai Senin
+  const sel = [...Array(awalKosong).fill(null), ...Array.from({ length: jmlHari }, (_, i) => i + 1)];
+  const daftar = (pilihHari ? (perHari[pilihHari] || []) : bulanIni).slice().sort((a, b) => a.tgl - b.tgl);
+  const kelompok = []; daftar.forEach(x => { const k = x.tgl.getDate(); const g = kelompok[kelompok.length - 1]; if (g && g.k === k) g.items.push(x); else kelompok.push({ k, items: [x] }); });
+  const unduhIcs = () => {
+    const ke = aktif.filter(x => x.left >= 0);
+    if (!ke.length) { window.alert('Tidak ada jatuh tempo ke depan untuk diunduh.'); return; }
+    const url = URL.createObjectURL(new Blob([buatIcs(ke)], { type: 'text/calendar;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = `jatuh-tempo-REP-${hariIniIso()}.ics`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const tampilLewat = semuaLewat ? terlewat : terlewat.slice(0, 8);
+  const lama = aktif.filter(x => x.left < -60).sort((a, b) => b.left - a.left);
+  const [semuaLama, setSemuaLama] = useState(false);
+
   return (
     <>
-      <div className="dgrid">
+      <div className="dgrid kal-cards">
         <div className="dcard" data-tone="red"><b>{semua.filter(x => x.left < 0 && x.left >= -60).length}</b><span>Terlewat (60 hari terakhir)</span></div>
         <div className="dcard" data-tone="amber"><b>{semua.filter(x => x.left >= 0 && x.left <= 7).length}</b><span>Jatuh tempo 7 hari ke depan</span></div>
         <div className="dcard" data-tone="blue"><b>{semua.filter(x => x.left >= 0 && x.left <= 30).length}</b><span>Jatuh tempo 30 hari ke depan</span></div>
       </div>
-      <section className="panel" style={{ padding: 14 }}>
-        <div className="lic-bar" style={{ margin: 0, flexWrap: 'wrap' }}>
-          <button type="button" className="btn light" onClick={() => pindah(-1)}>‹</button>
-          <strong>{BULAN[bln.m]} {bln.y}</strong>
-          <button type="button" className="btn light" onClick={() => pindah(1)}>›</button>
-          <button type="button" className="btn light" onClick={() => setBln({ y: sekarang.getFullYear(), m: sekarang.getMonth() })}>Bulan ini</button>
-          <span className="count">{bulanIni.length} jatuh tempo</span>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '10px 0' }}>
-          {jenisList.map(j => <button key={j} type="button" className="btn light mini" aria-pressed={!mati.includes(j)} style={mati.includes(j) ? { opacity: 0.45 } : undefined} onClick={() => setMati(m => (m.includes(j) ? m.filter(x => x !== j) : [...m, j]))}>{j}</button>)}
-        </div>
-        {!!terlewat.length && <><h3 style={{ margin: '8px 0 2px', fontSize: '.8125rem', color: 'var(--alert)' }}>Terlewat dan belum diperbarui ({terlewat.length})</h3><ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{terlewat.slice(0, 40).map(baris)}</ul>{terlewat.length > 40 && <p className="subtle">dan {terlewat.length - 40} lainnya, buka menu masing-masing.</p>}</>}
-        {!hari.length && <div className="no-results">Tidak ada jatuh tempo pada bulan ini.</div>}
-        {hari.map(h => <div key={h}><h3 style={{ margin: '12px 0 2px', fontSize: '.8125rem' }}>{tglPendek(new Date(bln.y, bln.m, h))}</h3><ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{per[h].map(baris)}</ul></div>)}
-        <p className="subtle" style={{ marginTop: 12 }}>Termasuk lisensi, akhir kontrak, kompetensi, pajak/KIR/STNK/komisioning (unit OFFHIRE tidak ikut), serta PICA, MOM KKP, dan temuan SMKP yang belum ditutup. Karyawan resign tidak dihitung.</p>
-      </section>
+
+      <div className="kal-unduh"><button type="button" className="btn light mini" onClick={unduhIcs} title="File kalender yang bisa diimpor ke Google Calendar atau kalender HP">Unduh ke kalender HP (.ics)</button><span className="subtle">{aktif.filter(x => x.left >= 0).length} jatuh tempo ke depan{pilihJenis ? `, jenis ${pilihJenis}` : ''}</span></div>
+      <div className="kal-chips" role="group" aria-label="Jenis">
+        <button type="button" aria-pressed={!pilihJenis} className="kal-chip" style={pilihJenis ? { opacity: 0.55 } : { borderColor: 'var(--text-2)' }} onClick={() => setPilihJenis(null)}>Semua <small>{semua.length}</small></button>
+        {jenisList.map(j => { const on = pilihJenis === j; const c = warnaJenis(j); return (
+          <button key={j} type="button" aria-pressed={on} className="kal-chip" style={on ? { borderColor: c, background: `${c}22` } : (pilihJenis ? { opacity: 0.55 } : undefined)} onClick={() => setPilihJenis(on ? null : j)}>
+            <i style={{ background: c }} />{j} <small>{semua.filter(x => x.jenis === j).length}</small>
+          </button>); })}
+      </div>
+
+      {!!terlewat.length && (
+        <section className="panel kal-lewat">
+          <h3>Terlewat dan belum diperbarui <span className="kal-pill bad">{terlewat.length}</span></h3>
+          <ul className="kal-list">{tampilLewat.map((x, i) => <Baris key={i} x={x} onGo={onGo} />)}</ul>
+          {terlewat.length > 8 && <button type="button" className="btn light mini" onClick={() => setSemuaLewat(v => !v)}>{semuaLewat ? 'Ringkas' : `Tampilkan semua (${terlewat.length})`}</button>}
+        </section>
+      )}
+
+      {!!lama.length && (
+        <details className="panel kal-lewat kal-lama">
+          <summary><strong>Sudah lama terlewat (lebih dari 60 hari)</strong> <span className="kal-pill bad">{lama.length}</span></summary>
+          <p className="subtle" style={{ margin: '6px 0' }}>Biasanya data yang statusnya belum diperbarui. Buka menu terkait, lalu tutup atau perbarui tanggalnya.</p>
+          <ul className="kal-list">{(semuaLama ? lama : lama.slice(0, 15)).map((x, i) => <Baris key={i} x={x} onGo={onGo} />)}</ul>
+          {lama.length > 15 && <button type="button" className="btn light mini" onClick={() => setSemuaLama(v => !v)}>{semuaLama ? 'Ringkas' : `Tampilkan semua (${lama.length})`}</button>}
+        </details>
+      )}
+
+      <div className="kal-wrap">
+        <section className="panel kal-grid">
+          <div className="kal-nav">
+            <button type="button" className="btn light mini" onClick={() => pindah(-1)} aria-label="Bulan sebelumnya">‹</button>
+            <strong>{BULAN[bln.m]} {bln.y}</strong>
+            <button type="button" className="btn light mini" onClick={() => pindah(1)} aria-label="Bulan berikutnya">›</button>
+            <button type="button" className="btn light mini" onClick={() => { setPilihHari(null); setBln({ y: sekarang.getFullYear(), m: sekarang.getMonth() }); }}>Hari ini</button>
+          </div>
+          <div className="kal-cal" role="grid">
+            {NAMA_HARI.map(h => <span key={h} className="kal-hdr">{h}</span>)}
+            {sel.map((d, i) => {
+              if (d === null) return <span key={`k${i}`} />;
+              const items = perHari[d] || []; const tgl = new Date(bln.y, bln.m, d);
+              const lewat = items.some(x => x.left < 0); const ini = +tgl === +hariIni; const dipilih = pilihHari === d;
+              return (
+                <button key={d} type="button" className={`kal-day${ini ? ' today' : ''}${dipilih ? ' sel' : ''}${items.length ? ' has' : ''}`} onClick={() => setPilihHari(dipilih ? null : d)} aria-pressed={dipilih} aria-label={`${d} ${BULAN[bln.m]}, ${items.length} jatuh tempo`}>
+                  <span>{d}</span>
+                  {!!items.length && <b className={lewat ? 'bad' : items.some(x => x.left <= 7) ? 'warn' : ''}>{items.length}</b>}
+                </button>);
+            })}
+          </div>
+          <p className="subtle" style={{ margin: '8px 0 0' }}>Klik tanggal untuk melihat isinya. Angka merah = sudah lewat, kuning = dalam 7 hari.</p>
+        </section>
+
+        <section className="panel kal-daftar">
+          <div className="kal-judul"><h3>{pilihHari ? `${pilihHari} ${BULAN[bln.m]} ${bln.y}` : `Semua jatuh tempo ${BULAN[bln.m]}`}</h3><span className="count">{daftar.length} item</span>{pilihHari && <button type="button" className="btn light mini" onClick={() => setPilihHari(null)}>Tampilkan sebulan</button>}</div>
+          {!kelompok.length && <div className="no-results">Tidak ada jatuh tempo{pilihHari ? ' pada tanggal ini' : ' pada bulan ini'}.</div>}
+          {kelompok.map(g => (
+            <div key={g.k} className="kal-hari"><h4>{tglPendek(new Date(bln.y, bln.m, g.k))}</h4><ul className="kal-list">{g.items.map((x, i) => <Baris key={i} x={x} onGo={onGo} />)}</ul></div>
+          ))}
+          <p className="subtle" style={{ marginTop: 12 }}>Termasuk lisensi, akhir kontrak, kompetensi, pajak/KIR/STNK/komisioning (unit OFFHIRE tidak ikut), serta PICA, MOM KKP, dan temuan SMKP yang belum ditutup. Karyawan resign tidak dihitung.</p>
+        </section>
+      </div>
     </>
   );
 }
@@ -114,7 +189,61 @@ function Training({ data }) {
   );
 }
 
-export default function Analisis({ data, loading, onGo }) {
+function Tren({ data }) {
+  const T = useMemo(() => trenAtrGrup(data), [data]);
+  if (!T.periodes.length) return <div className="no-results">Belum ada data absensi yang bisa dibaca akun ini. Impor file ATR bulanan di menu Absensi Harian.</div>;
+  const warna = v => (v === null || v === undefined ? 'transparent' : v >= T.target ? 'rgba(34,160,90,.22)' : v >= T.target - 0.03 ? 'rgba(235,160,30,.25)' : 'rgba(220,60,60,.25)');
+  const bln = p => `${BULAN[Number(p.slice(5)) - 1].slice(0, 3)} ${p.slice(2, 4)}`;
+  return (
+    <section className="panel tr-panel">
+      <div className="tr-scroll">
+        <table className="ttable">
+          <thead><tr><th>Grup</th>{T.periodes.map(p => <th key={p} className="num">{bln(p)}</th>)}<th className="num">Selisih bulan terakhir</th></tr></thead>
+          <tbody>
+            {[...T.grup.filter(g => g.nilai.some(v => v !== null)), { id: 'total', nama: 'TOTAL', nilai: T.total }].map(g => {
+              const ada = g.nilai.filter(v => v !== null); const sel = ada.length >= 2 ? ada[ada.length - 1] - ada[ada.length - 2] : null;
+              return (
+                <tr key={g.id} style={g.id === 'total' ? { fontWeight: 700 } : undefined}>
+                  <td>{g.nama}</td>
+                  {g.nilai.map((v, i) => <td key={i} className="num" style={{ background: warna(v) }}>{pct(v)}</td>)}
+                  <td className="num" style={{ color: sel === null ? undefined : sel < 0 ? 'var(--alert)' : '#15803d' }}>{sel === null ? '—' : `${sel >= 0 ? '+' : ''}${(sel * 100).toFixed(1)} poin`}</td>
+                </tr>);
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="subtle" style={{ padding: '8px 14px 12px' }}>ATR bulanan (MTD) tiap grup KPI. Hijau = mencapai target {Math.round(T.target * 100)}%, kuning = kurang sampai 3 poin, merah = lebih rendah. Selisih membandingkan dua bulan terakhir yang ada datanya.</p>
+    </section>
+  );
+}
+
+function Kualitas({ data, onProfil }) {
+  const isu = useMemo(() => cekKualitas(data), [data]);
+  const [buka, setBuka] = useState('');
+  if (!(data || []).some(x => x.module === 'Data_Karyawan')) return <div className="no-results">Data Karyawan belum termuat atau akun ini tidak punya akses.</div>;
+  if (!isu.length) return <div className="lic-done" role="status">Tidak ada data janggal yang terdeteksi.</div>;
+  return (
+    <section className="panel" style={{ padding: 14 }}>
+      <p className="subtle" style={{ marginTop: 0 }}>{isu.reduce((s, i) => s + i.items.length, 0)} temuan di {isu.length} jenis. Klik jenis temuan untuk melihat daftarnya, klik nama karyawan untuk membuka profil lengkap.</p>
+      {isu.map(i => (
+        <div key={i.kode} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+          <button type="button" onClick={() => setBuka(buka === i.kode ? '' : i.kode)} aria-expanded={buka === i.kode} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', background: 'none', border: 0, cursor: 'pointer', color: 'var(--text)', padding: 0, fontWeight: 700 }}>
+            <span>{i.judul}</span><span style={{ color: 'var(--alert)' }}>{i.items.length}</span>
+          </button>
+          <p className="subtle" style={{ margin: '2px 0' }}>{i.saran}</p>
+          {buka === i.kode && <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, maxHeight: 280, overflowY: 'auto' }}>
+            {i.items.slice(0, 100).map((it, n) => <li key={n} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '3px 0' }}>
+              {it.row && onProfil ? <button type="button" className="btn light mini" onClick={() => onProfil(it.row)}>{it.nama}</button> : <strong>{it.nama}</strong>}
+              <small style={{ color: 'var(--text-2)' }}>{it.detail}</small></li>)}
+            {i.items.length > 100 && <li className="subtle">dan {i.items.length - 100} lainnya</li>}
+          </ul>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export default function Analisis({ data, loading, onGo, onProfil }) {
   const [tab, setTab] = useState('kalender');
   return (
     <div className="page-content dash">
@@ -123,9 +252,11 @@ export default function Analisis({ data, loading, onGo }) {
         <button type="button" aria-pressed={tab === 'kalender'} onClick={() => setTab('kalender')}>Kalender jatuh tempo</button>
         <button type="button" aria-pressed={tab === 'turnover'} onClick={() => setTab('turnover')}>Turnover</button>
         <button type="button" aria-pressed={tab === 'training'} onClick={() => setTab('training')}>Kepatuhan training</button>
+        <button type="button" aria-pressed={tab === 'tren'} onClick={() => setTab('tren')}>Tren ATR per grup</button>
+        <button type="button" aria-pressed={tab === 'kualitas'} onClick={() => setTab('kualitas')}>Kualitas data</button>
       </div>
       {loading && !(data || []).length ? <div className="loading-state"><div className="spinner" />Memuat data...</div>
-        : tab === 'kalender' ? <Kalender data={data} onGo={onGo} /> : tab === 'turnover' ? <Turnover data={data} /> : <Training data={data} />}
+        : tab === 'kalender' ? <Kalender data={data} onGo={onGo} /> : tab === 'turnover' ? <Turnover data={data} /> : tab === 'training' ? <Training data={data} /> : tab === 'tren' ? <Tren data={data} /> : <Kualitas data={data} onProfil={onProfil} />}
     </div>
   );
 }
