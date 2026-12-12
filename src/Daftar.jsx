@@ -46,11 +46,20 @@ export default function Daftar() {
   const jenis = info?.jenis;
   const kunciJabatan = jenis === 'kandidat' ? 'Jabatan Dilamar' : 'Jabatan';
   const nilaiAkhir = useMemo(() => (info?.jabatan ? { ...nilai, [kunciJabatan]: info.jabatan } : nilai), [nilai, info, kunciJabatan]);
+  const daftarJabatan = useMemo(() => (Array.isArray(info?.daftar_jabatan) ? info.daftar_jabatan : []), [info]);
   const ubah = (k, v) => { setNilai(n => ({ ...n, [k]: v })); setGalat(g => (g[k] ? { ...g, [k]: undefined } : g)); };
 
   const kirim = async e => {
     e.preventDefault(); setPesan('');
     const g = cekIsian(jenis, nilaiAkhir);
+    // Karyawan baru: jabatan harus dipilih dari daftar jabatan yang ada (huruf besar/kecil diabaikan). Calon karyawan boleh mengetik bebas.
+    let nilaiKirim = nilaiAkhir;
+    const j = String(nilaiAkhir[kunciJabatan] ?? '').trim();
+    if (j && daftarJabatan.length) {
+      const cocok = daftarJabatan.find(x => x.toLowerCase() === j.toLowerCase());
+      if (cocok) nilaiKirim = { ...nilaiAkhir, [kunciJabatan]: cocok };
+      else if (jenis === 'karyawan' && !info?.jabatan) g[kunciJabatan] = 'Pilih jabatan dari daftar yang muncul saat Anda mengetik.';
+    }
     if (Object.keys(g).length) {
       setGalat(g);
       const pertama = semuaField(jenis).find(f => g[f.key]);
@@ -61,7 +70,7 @@ export default function Daftar() {
     if (!setuju) { setPesan('Centang pernyataan persetujuan terlebih dahulu.'); return; }
     setBusy(true);
     try {
-      const bersih = Object.fromEntries(Object.entries(nilaiAkhir).filter(([, v]) => String(v ?? '').trim() !== '').map(([k, v]) => [k, String(v).trim()]));
+      const bersih = Object.fromEntries(Object.entries(nilaiKirim).filter(([, v]) => String(v ?? '').trim() !== '').map(([k, v]) => [k, String(v).trim()]));
       bersih.website = nilai.website || '';
       const r = await rpc('pendaftaran_kirim', { p_kode: kode, p_data: bersih });
       if (r?.ok) { setFase('selesai'); window.scrollTo?.(0, 0); }
@@ -110,12 +119,14 @@ export default function Daftar() {
                 <span>{f.label}{f.req ? ' *' : ''}</span>
                 {f.type === 'select' ? <select {...umum}><option value="">Pilih...</option>{f.opsi.map(o => <option key={o} value={o}>{o}</option>)}</select>
                   : f.type === 'textarea' ? <textarea {...umum} rows={3} maxLength={f.max || 600} />
-                    : <input {...umum} type={f.type === 'tel' ? 'text' : f.type} inputMode={f.type === 'tel' ? 'numeric' : undefined} autoComplete={f.auto || 'off'} placeholder={f.ph || ''} maxLength={f.max || 200} max={f.type === 'date' ? batasLahir : undefined} />}
+                    : <input {...umum} list={f.jabatan && daftarJabatan.length ? 'dl-jabatan' : undefined} type={f.type === 'tel' ? 'text' : f.type} inputMode={f.type === 'tel' ? 'numeric' : undefined} autoComplete={f.auto || 'off'} placeholder={f.ph || ''} maxLength={f.max || 200} max={f.type === 'date' ? batasLahir : undefined} />}
                 {e && <em id={`${id}-e`} role="alert">{e}</em>}
               </label>;
             })}
           </div>
         </fieldset>)}
+
+        {daftarJabatan.length > 0 && <datalist id="dl-jabatan">{daftarJabatan.map(x => <option key={x} value={x} />)}</datalist>}
 
         {/* Kolom jebakan untuk bot: disembunyikan dari manusia */}
         <div className="dft-jebakan" aria-hidden="true"><label>Website<input tabIndex={-1} autoComplete="off" value={nilai.website || ''} onChange={e => ubah('website', e.target.value)} /></label></div>
