@@ -29,7 +29,7 @@
 .dsub { margin:16px 0 4px; font-size:.75rem; color:var(--text-2); }
 
 .dgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
-.dcard { display:grid; gap:3px; text-align:left; padding:13px 14px; border-radius:10px; color:var(--text-2); background:color-mix(in srgb, var(--tone) 10%, var(--surface)); border:1px solid color-mix(in srgb, var(--tone) 35%, var(--surface)); transition:transform .15s, box-shadow .15s, border-color .15s; }
+.dcard { display:grid; gap:3px; text-align:left; padding:13px 14px; border-radius:8px; color:var(--text-2); background:color-mix(in srgb, var(--tone) 10%, var(--surface)); border:1px solid color-mix(in srgb, var(--tone) 35%, var(--surface)); transition:transform .15s, box-shadow .15s, border-color .15s; }
 .dcard:hover { transform:translateY(-2px); box-shadow:var(--shadow); border-color:var(--tone); }
 .dcard b { font:800 1.5rem Manrope,sans-serif; letter-spacing:-.6px; color:var(--tone); line-height:1.15; }
 .dcard span { font-size:.6875rem; line-height:1.35; }
@@ -428,12 +428,12 @@ td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !im
 
 /* Ringkasan REP INDO */
 .rk{display:grid;gap:16px}
-.rk-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:18px 20px;border-radius:14px;background:linear-gradient(135deg,var(--accent-soft),var(--surface));border:1px solid var(--line)}
+.rk-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;padding:18px 20px;border-radius:8px;background:linear-gradient(135deg,var(--accent-soft),var(--surface));border:1px solid var(--line)}
 .rk-top h2{margin:2px 0 4px;font-size:1.75rem;line-height:1.1;letter-spacing:-.01em}
 .rk-top p{margin:0;color:var(--text-2);font-size:.8125rem}
 .rk-eyebrow{font-size:.6875rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink)}
 .rk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.rk-kartu{align-content:start;position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px 14px 18px;display:grid;gap:3px;overflow:hidden}
+.rk-kartu{align-content:start;position:relative;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px 14px 18px;display:grid;gap:3px;overflow:hidden}
 .rk-kartu::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--line)}
 .rk-kartu.rk-ok::before{background:#16a34a}.rk-kartu.rk-warn::before{background:#d97706}.rk-kartu.rk-bad::before{background:#dc2626}
 .rk-kartu small{color:var(--text-2);font-weight:600;font-size:.75rem}
@@ -446,7 +446,7 @@ td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !im
 .rk-mini b,.rk-track b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.55}
 .rk-cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
 .rk-side{display:grid;gap:16px}
-.rk-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.rk-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
 .rk-card h3{margin:0 0 10px;font-size:.9375rem;display:flex;align-items:baseline;gap:8px}
 .rk-card h3 small{color:var(--text-2);font-weight:500;font-size:.75rem}
 .rk-note{margin:10px 0 0;color:var(--text-2);font-size:.75rem}

@@ -266,15 +266,13 @@ function Login({ onLogin, busy, error, appearance }) {
   </div>
 </div>
         <form className="login-form" onSubmit={submit}>
-          <div className="eyebrow muted">SELAMAT DATANG KEMBALI</div><h2>Masuk ke dashboard</h2><p className="subtle">Gunakan username dan password yang diberikan administrator.</p>
-          <label>Username<input value={username} onChange={e=>setUsername(e.target.value)} placeholder="Masukkan username" autoComplete="username" required /></label>
-          <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Masukkan password" autoComplete="current-password" required /></label>
+          <h2>Masuk</h2><p className="subtle">Username dan password dari administrator.</p>
+          <label>Username<input value={username} onChange={e=>setUsername(e.target.value)} autoComplete="username" required /></label>
+          <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required /></label>
           {error && <div className="form-error" role="alert">{error}</div>}
-          <button className="btn primary full" type="submit" disabled={busy}>{busy ? 'Memverifikasi...' : 'Masuk'} <span>→</span></button>
-          <div className="login-security"><Icon name="lock" size={15}/> Akses terbatas untuk pengguna terdaftar</div>
+          <button className="btn primary full" type="submit" disabled={busy}>{busy ? 'Memeriksa...' : 'Masuk'}</button>
         </form>
       </div>
-      <div className="login-foot">INTERNAL MANAGEMENT SYSTEM • 2026</div>
     </main>
   );
 }
@@ -1017,11 +1015,13 @@ function AppUtama() {
   // Menu terlihat mengikuti centang menu (baris 'menu:<id>'). Akun lama tanpa baris menu memakai aturan lama.
   const punyaBarisMenu = permissions.some(p => String(p.module_key).startsWith('menu:'));
   const bolehMenu = id => permissions.some(p => p.module_key === `menu:${id}` && p.can_read);
-  const canSee = item => item.id === 'dashboard' || (item.id === 'pendaftaran' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Data_Rekrutmen' && p.can_read))) : item.id === 'tes' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Tes_Teori' && p.can_write))) : isAdmin || (punyaBarisMenu ? bolehMenu(item.id) : (item.id === 'input' ? permissions.some(p => p.module_key === 'Data_Karyawan' && p.can_write) : (item.perms || item.modules).some(k => permissions.some(p => p.module_key === k && p.can_read)))));
+  // Pendaftaran: Admin; HR yang boleh baca Data_Rekrutmen; Editor yang diberi izin tulis Data_Rekrutmen.
+  const bolehKelolaPendaftar = isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Data_Rekrutmen' && p.can_read)) || (profile?.role === 'editor' && permissions.some(p => p.module_key === 'Data_Rekrutmen' && p.can_write));
+  const canSee = item => item.id === 'dashboard' || (item.id === 'pendaftaran' ? bolehKelolaPendaftar : item.id === 'tes' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Tes_Teori' && p.can_write))) : isAdmin || (punyaBarisMenu ? bolehMenu(item.id) : (item.id === 'input' ? permissions.some(p => p.module_key === 'Data_Karyawan' && p.can_write) : (item.perms || item.modules).some(k => permissions.some(p => p.module_key === k && p.can_read)))));
   const visibleNav = NAV.filter(canSee);
   // Jumlah pendaftar online yang belum diproses (hanya Admin dan HR yang bisa membacanya).
   const [pendaftarBaru, setPendaftarBaru] = useState(0);
-  const bolehLihatPendaftar = isAdmin || profile?.role === 'hr';
+  const bolehLihatPendaftar = bolehKelolaPendaftar;
   const muatPendaftarBaru = useCallback(async () => {
     if (!bolehLihatPendaftar) return;
     const r = await supabase.from('pendaftaran').select('id', { count: 'exact', head: true }).eq('status', 'baru');

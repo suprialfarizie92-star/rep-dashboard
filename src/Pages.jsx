@@ -16,7 +16,7 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', '
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const TONE = { lewat: 'red', segera: 'amber', aktif: 'green', none: 'gray' };
 const LBL = { lewat: 'Lewat', segera: 'Segera', aktif: 'Aktif', none: 'Tanpa masa berlaku' };
-const MARK = { lewat: '✕', segera: '⚠', aktif: '✓', none: '' };
+const MARK = { lewat: '', segera: '', aktif: '', none: '' };
 
 const fd = v => { const d = v instanceof Date ? v : toDate(v); return d ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
 const rowsOf = (data, m) => data.filter(x => x.module === m).map(x => { const o = { ...(x.data || {}) }; Object.defineProperty(o, '__ri', { value: x.row_index }); return o; });
@@ -57,7 +57,7 @@ const Panel = ({ title, sub, right, children }) => (
     {children}
   </section>
 );
-const Bdg = ({ s, tone, text }) => <span className="badge" data-tone={tone || TONE[s]}>{s ? `${MARK[s]} ` : ''}{text ?? LBL[s]}</span>;
+const Bdg = ({ s, tone, text }) => <span className="badge" data-tone={tone || TONE[s]}>{text ?? LBL[s]}</span>;
 const who = (nama, id) => <div className="lic-name"><strong>{nama || '—'}</strong><small>{id || '—'}</small></div>;
 
 function Bars({ items, max, empty = 'Belum ada data.' }) {
@@ -122,7 +122,7 @@ function DCell({ v, win }) {
   if (!d) return <span className="muted-cell">—</span>;
   const left = Math.round((d - today()) / DAY);
   const s = stOf(left, win);
-  return <div className="lic-name"><span className="badge" data-tone={TONE[s]}>{MARK[s]} {fd(d)}</span><small>{left < 0 ? `Lewat ${-left} hari` : `${left} hari lagi`}</small></div>;
+  return <div className="lic-name"><span className="badge" data-tone={TONE[s]}>{fd(d)}</span><small>{left < 0 ? `Lewat ${-left} hari` : `${left} hari lagi`}</small></div>;
 }
 
 /* ---------- kebutuhan manpower (dipakai Database Manpower dan Rekrutmen) ---------- */
@@ -268,7 +268,7 @@ function ATRPage({ data, loading, onRefresh, onOpen, canWriteATR }) {
         selects={[{ l: 'Semua departemen', v: dept, set: setDept, opts: uniq(all, r => r.dept) }]} />
       <Tbl rows={rows} cols={[{ h: 'Nama', r: r => who(r.nama, r.id) }, { h: 'Jabatan', r: r => r.jab || '—' },
         ...used.map(i => ({ h: MONTHS[i], num: true, r: r => P(r.m[i]) })), { h: 'YTD', num: true, r: r => P(r.ytd) },
-        { h: 'Status', r: r => (r.ytd === null ? '—' : <Bdg tone={r.ytd >= ATR_TARGET ? 'green' : 'red'} text={r.ytd >= ATR_TARGET ? '✓ Sesuai target' : '✕ Di bawah target'} />) }]} />
+        { h: 'Status', r: r => (r.ytd === null ? '—' : <Bdg tone={r.ytd >= ATR_TARGET ? 'green' : 'red'} text={r.ytd >= ATR_TARGET ? 'Sesuai target' : 'Di bawah target'} />) }]} />
     </Panel>
   </Wrap>;
 }
@@ -306,7 +306,7 @@ function TurnoverPage({ data, loading, onRefresh, onInput }) {
     </Panel>
     <Panel title="Daftar karyawan masuk" sub={`${T.masuk.length} orang masuk di ${yr}, dihitung dari tanggal masuk. Termasuk yang sudah keluar setelah masuk di tahun yang sama.`}>
       <Tbl limit0={12} rows={T.masuk} cols={[{ h: 'Tanggal masuk', r: x => fd(x.d) }, { h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Status karyawan', r: x => x.st || '—' },
-        { h: 'Kontrak', r: x => <Bdg tone={x.pkwt ? 'amber' : 'green'} text={x.pkwt ? 'PKWT' : 'PKWTT'} /> }, { h: 'Masa kerja', r: x => x.mk }, { h: 'Status', r: x => <Bdg tone={x.out ? 'red' : 'green'} text={x.out ? 'Keluar' : '✓ Aktif'} /> }]} />
+        { h: 'Kontrak', r: x => <Bdg tone={x.pkwt ? 'amber' : 'green'} text={x.pkwt ? 'PKWT' : 'PKWTT'} /> }, { h: 'Masa kerja', r: x => x.mk }, { h: 'Status', r: x => <Bdg tone={x.out ? 'red' : 'green'} text={x.out ? 'Keluar' : 'Aktif'} /> }]} />
     </Panel>
     <Panel title="Daftar karyawan keluar" sub={`${T.keluar.length} orang keluar di ${yr}.`}>
       <Tbl limit0={12} rows={T.keluar} cols={[{ h: 'Tanggal keluar', r: x => fd(x.d) }, { h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Jenis', r: x => x.jenis || '—' }, { h: 'Keterangan', r: x => x.ket || '' }]} />
