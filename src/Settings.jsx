@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
-import { MENU_AKSES, TES_KEY, bacaMenu, bangunBaris, kosongMenu } from './menuAkses.js';
+import { MENU_AKSES, pratinjauAkses, TES_KEY, bacaMenu, bangunBaris, kosongMenu } from './menuAkses.js';
 import { ALL_EXPORT, daysSince, exportBackup, fmtTgl, getEvery, lastBackup, setEvery } from './backup.js';
 import { createIsolatedClient, supabase } from './supabase';
 import RiwayatPanel from './RiwayatPanel.jsx';
@@ -105,7 +105,7 @@ function PermissionMatrix({ perms, onChange, role }) {
         <div className="perm-row" key={id}>
           <span>{label}</span>
           {hanyaUbah ? <span /> : <label><input type="checkbox" aria-label={`Lihat ${label}`} checked={!!perms[id]?.read} onChange={e => setRead(id, e.target.checked)} /></label>}
-          <label><input type="checkbox" aria-label={`Ubah ${label}`} checked={!!perms[id]?.write} onChange={e => setWrite(id, e.target.checked)} /></label>
+          <label title={role === 'viewer' ? 'Peran Viewer hanya bisa melihat' : undefined}><input type="checkbox" aria-label={`Ubah ${label}`} disabled={role === 'viewer'} checked={role !== 'viewer' && !!perms[id]?.write} onChange={e => setWrite(id, e.target.checked)} /></label>
         </div>
       ))}
       {role === 'hr' && (
@@ -123,6 +123,50 @@ async function savePermissions(userId, perms, role) {
   const rows = bangunBaris(userId, perms, role);
   const { error } = await supabase.from('module_permissions').upsert(rows, { onConflict: 'user_id,module_key' });
   if (error) throw error;
+}
+
+export function PratinjauAkses({ perms, role }) {
+  const p = useMemo(() => pratinjauAkses(perms, role), [perms, role]);
+  return (
+    <details className="perm-box" style={{ marginTop: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Pratinjau akses: {p.terlihat.length} menu terlihat, {p.ubahModul} data bisa diubah</summary>
+      <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
+        <div>
+          <small className="subtle">Menu yang terlihat</small>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {p.terlihat.length ? p.terlihat.map(m => <span key={m.id} className="kal-pill" style={m.mode === 'ubah' ? { background: 'rgba(34,160,90,.15)', color: '#15803d' } : undefined}>{m.label} · {m.mode}</span>) : <span className="subtle">Tidak ada</span>}
+          </div>
+        </div>
+        {p.tidak.length > 0 && <div><small className="subtle">Tidak terlihat</small><div className="subtle" style={{ marginTop: 4 }}>{p.tidak.join(', ')}</div></div>}
+        {p.catatan.length > 0 && <div><small className="subtle">Perlu diketahui</small><ul style={{ margin: '4px 0 0 18px', padding: 0, display: 'grid', gap: 3, fontSize: '.8125rem' }}>{p.catatan.map(c => <li key={c}>{c}</li>)}</ul></div>}
+      </div>
+    </details>
+  );
+}
+
+export function PetaAkses({ accounts }) {
+  const kolom = MENU_AKSES;
+  if (accounts.length < 1) return null;
+  return (
+    <details style={{ marginTop: 14 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Peta akses semua akun</summary>
+      <div className="tr-scroll" style={{ marginTop: 8, overflowX: 'auto' }}>
+        <table className="ttable">
+          <thead><tr><th>Akun</th><th>Peran</th>{kolom.map(m => <th key={m.id} style={{ fontSize: '.6875rem', whiteSpace: 'normal', minWidth: 54 }}>{m.label}</th>)}</tr></thead>
+          <tbody>{accounts.map(a => (
+            <tr key={a.user_id}>
+              <td><strong>{a.display_name || a.username}</strong></td>
+              <td>{a.role.toUpperCase()}</td>
+              {kolom.map(m => {
+                const sel = a.role === 'admin' ? 'U' : a.perms[m.id]?.write && a.role !== 'viewer' ? 'U' : a.perms[m.id]?.read || a.perms[m.id]?.write ? 'L' : '';
+                return <td key={m.id} style={{ textAlign: 'center', fontWeight: 700, color: sel === 'U' ? '#15803d' : sel === 'L' ? 'var(--text-2)' : 'var(--faint)' }}>{sel || '·'}</td>;
+              })}
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <p className="subtle" style={{ margin: '6px 0 0' }}>L = bisa melihat, U = bisa melihat dan mengubah, titik = tidak terlihat.</p>
+    </details>
+  );
 }
 
 function EditAccessModal({ account, isSelf, onClose, onSaved }) {
@@ -159,7 +203,7 @@ function EditAccessModal({ account, isSelf, onClose, onSaved }) {
           </label>
           {role === 'admin'
             ? <div className="perm-box"><div className="perm-note">Admin otomatis dapat melihat dan mengubah semua menu.</div></div>
-            : <PermissionMatrix perms={perms} onChange={setPerms} role={role} />}
+            : <><PermissionMatrix perms={perms} onChange={setPerms} role={role} /><PratinjauAkses perms={perms} role={role} /></>}
           {error && <div className="form-error">{error}</div>}
         </div>
         <div className="modal-actions">
@@ -268,7 +312,7 @@ function AccountSettings({ profile, onNotice }) {
           </div>
           {form.role === 'admin'
             ? <div className="perm-box"><div className="perm-note">Admin otomatis dapat melihat dan mengubah semua menu.</div></div>
-            : <PermissionMatrix perms={form.perms} onChange={perms => change('perms', perms)} role={form.role} />}
+            : <><PermissionMatrix perms={form.perms} onChange={perms => change('perms', perms)} role={form.role} /><PratinjauAkses perms={form.perms} role={form.role} /></>}
           {error && <div className="form-error" role="alert">{error}</div>}
           {warning && <div className="form-error" role="status">{warning}</div>}
           <div className="settings-actions" style={{ marginTop: 18 }}>
@@ -291,6 +335,7 @@ function AccountSettings({ profile, onNotice }) {
             </div>
           ))}
         </div>
+        <PetaAkses accounts={accounts} />
       </section>
 
       {editing && (

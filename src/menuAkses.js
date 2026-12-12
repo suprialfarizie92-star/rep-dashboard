@@ -42,7 +42,7 @@ export function bangunBaris(userId, perms, role) {
   const modul = new Map(MODULES.map(m => [m[0], { read: false, write: false }]));
   const baris = [];
   MENU_AKSES.forEach(({ id, hanyaUbah }) => {
-    const write = !!perms[id]?.write;
+    const write = role !== 'viewer' && !!perms[id]?.write; // Viewer tidak pernah boleh mengubah data
     const read = write || (!hanyaUbah && !!perms[id]?.read);
     baris.push({ user_id: userId, module_key: MENU_PREFIX + id, can_read: read, can_write: write });
     if (!read) return;
@@ -67,4 +67,35 @@ export function bacaMenu(baris) {
     } else if (b.module_key === TES_KEY) perms[TES_KEY] = { read: b.can_read, write: b.can_write };
   });
   return perms;
+}
+
+/**
+ * Pratinjau akses efektif dari centang menu dan peran: apa yang terlihat, apa yang bisa diubah, dan bagian halaman yang
+ * akan kosong atau terbatas. Memakai bangunBaris, jadi sama persis dengan yang disimpan ke database.
+ */
+export function pratinjauAkses(perms, role) {
+  const baris = bangunBaris('x', perms || {}, role);
+  const modul = new Map(baris.filter(b => !b.module_key.startsWith(MENU_PREFIX)).map(b => [b.module_key, b]));
+  const bisaBaca = k => !!modul.get(k)?.can_read;
+  const bisaUbah = k => !!modul.get(k)?.can_write;
+  const terlihat = []; const tidak = [];
+  MENU_AKSES.forEach(m => {
+    const b = baris.find(x => x.module_key === MENU_PREFIX + m.id);
+    if (b?.can_write) terlihat.push({ id: m.id, label: m.label, mode: 'ubah' });
+    else if (b?.can_read) terlihat.push({ id: m.id, label: m.label, mode: 'lihat' });
+    else tidak.push(m.label);
+  });
+  const catatan = [];
+  const lihat = id => terlihat.some(x => x.id === id);
+  if (!terlihat.length) catatan.push('Belum ada menu yang dicentang. Akun ini hanya akan melihat halaman Ringkasan yang hampir kosong.');
+  if (role === 'viewer' && Object.values(perms || {}).some(p => p?.write)) catatan.push('Peran Viewer tidak bisa mengubah data. Centang Ubah diabaikan.');
+  if (lihat('analisis')) {
+    if (!bisaBaca('Data_Absensi')) catatan.push('Analisis: tab Tren ATR per grup, Perlu perhatian, dan bagian ATR di Ringkasan REP INDO akan kosong (butuh menu Absensi Harian).');
+    if (!bisaBaca('REKAP_SP')) catatan.push('Analisis: masa berlaku SP tidak muncul di kalender (butuh menu Pembinaan Karyawan).');
+    const tutup = [['Data_PICA', 'PICA'], ['SHE_MOM', 'MOM KKP'], ['SMKP_Temuan', 'temuan SMKP']].filter(([k]) => bisaUbah(k)).map(x => x[1]);
+    catatan.push(tutup.length ? `Analisis, Tindak lanjut per PIC: tombol Selesai aktif untuk ${tutup.join(', ')}.` : 'Analisis, Tindak lanjut per PIC: hanya bisa melihat, tidak ada tombol Selesai.');
+  }
+  if (lihat('absensi') && !bisaUbah('Data_Absensi')) catatan.push('Absensi Harian: bisa melihat KPI, tetapi tidak bisa impor atau kirim ke ATR.');
+  if (role !== 'hr' && role !== 'admin') catatan.push('Data pribadi karyawan (NIK, alamat, telepon, dan sejenisnya) disembunyikan; hanya HR dan Admin yang bisa melihatnya.');
+  return { terlihat, tidak, bacaModul: [...modul.values()].filter(b => b.can_read).length, ubahModul: [...modul.values()].filter(b => b.can_write).length, catatan };
 }

@@ -53,7 +53,7 @@ const kecilkan = (file, maks = 800) => new Promise((resolve, reject) => {
   img.src = url;
 });
 
-export default function InputData({ canPrivate, isAdmin, initialRow, split, toDate, onImport, onSaved }) {
+export default function InputData({ canPrivate, isAdmin, initialRow, split, toDate, onImport, onSaved, prefill, onBaru }) {
   const [rows, setRows] = useState([]);
   const [priv, setPriv] = useState({});
   const [sel, setSel] = useState('');
@@ -99,6 +99,11 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
     if (initialRow) {
       const r = list.find(x => x.id === initialRow.id);
       if (r) fill(r, privRef.current);
+    } else if (prefill) {
+      // Data dari formulir pendaftaran online: form karyawan baru terisi, AMODI/departemen/kontrak diisi HR.
+      fill(null, {});
+      setForm(f => ({ ...f, ...Object.fromEntries(Object.entries(prefill).map(([k, v]) => [k, DATE_KEYS.includes(k) ? (toDate(v) || '') : v])) }));
+      setMsg({ ok: 'Data diisi dari formulir pendaftaran online. Lengkapi AMODI, departemen, tanggal masuk, dan kontrak, lalu simpan.' });
     }
   })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -210,6 +215,7 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       const saved = list.find(r => r.row_index === rowIndex);
       setMsg({ ok: note });
       if (saved) setSel(saved.id);
+      if (!editing) onBaru?.(rowIndex);
       onSaved?.();
     } catch (err) { setMsg({ err: err.message || 'Gagal menyimpan data.' }); }
     finally { setBusy(false); }

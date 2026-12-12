@@ -1,0 +1,32 @@
+/* Formulir pendaftaran publik (/daftar). Mandiri: tidak bergantung pada gaya dashboard. */
+.dft-wrap { --d-bg:#f3f5f9; --d-card:#fff; --d-tx:#172033; --d-mut:#5d6b82; --d-line:#d5dce8; --d-ac:#1d4ed8; --d-err:#c62828; --d-ok:#15803d;
+  min-height:100vh; background:var(--d-bg); color:var(--d-tx); padding:16px 16px 40px; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; box-sizing:border-box }
+.dft-wrap *, .dft-wrap *::before, .dft-wrap *::after { box-sizing:border-box }
+.dft-card { max-width:680px; margin:0 auto; background:var(--d-card); border:1px solid var(--d-line); border-radius:14px; padding:20px 18px 24px; box-shadow:0 2px 14px rgba(20,30,60,.06) }
+.dft-head { display:flex; flex-direction:column; border-bottom:1px solid var(--d-line); padding-bottom:12px; margin-bottom:14px }
+.dft-head b { letter-spacing:.04em; font-size:15px }
+.dft-head small { color:var(--d-mut) }
+.dft-card h1 { font-size:21px; line-height:1.25; margin:4px 0 6px }
+.dft-sub { margin:0 0 4px; color:var(--d-mut) }
+.dft-kecil { margin:0 0 8px; font-size:13px; color:var(--d-mut) }
+.dft-info { padding:14px 0 6px; text-align:center }
+.dft-info.dft-err { color:var(--d-err) }
+.dft-centang { width:56px; height:56px; border-radius:50%; background:var(--d-ok); color:#fff; font-size:32px; display:grid; place-items:center; margin:4px auto 10px }
+.dft-seksi { border:0; padding:0; margin:18px 0 0; min-width:0 }
+.dft-seksi legend { font-weight:700; font-size:14px; letter-spacing:.03em; text-transform:uppercase; color:var(--d-ac); padding:0 0 8px; width:100% }
+.dft-grid { display:grid; grid-template-columns:1fr; gap:12px }
+@media (min-width:560px) { .dft-grid { grid-template-columns:1fr 1fr } .dft-f.lebar { grid-column:1 / -1 } }
+.dft-f { display:flex; flex-direction:column; gap:4px; min-width:0 }
+.dft-f > span { font-size:14px; font-weight:600 }
+.dft-f input, .dft-f select, .dft-f textarea { width:100%; font:inherit; font-size:16px; padding:11px 12px; border:1px solid var(--d-line); border-radius:9px; background:#fff; color:var(--d-tx); min-height:46px }
+.dft-f textarea { resize:vertical; min-height:80px }
+.dft-f input:focus, .dft-f select:focus, .dft-f textarea:focus { outline:2px solid var(--d-ac); outline-offset:1px; border-color:var(--d-ac) }
+.dft-f.salah input, .dft-f.salah select, .dft-f.salah textarea { border-color:var(--d-err); background:#fff6f6 }
+.dft-f em { color:var(--d-err); font-size:13px; font-style:normal }
+.dft-jebakan { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden }
+.dft-setuju { display:flex; gap:10px; align-items:flex-start; margin:20px 0 6px; font-size:14px }
+.dft-setuju input { width:22px; height:22px; flex:0 0 auto; margin-top:2px }
+.dft-pesan { color:var(--d-err); font-weight:600; margin:10px 0 0 }
+.dft-kirim { width:100%; margin-top:14px; min-height:50px; border:0; border-radius:10px; background:var(--d-ac); color:#fff; font:inherit; font-size:17px; font-weight:700; cursor:pointer }
+.dft-kirim:disabled { opacity:.6; cursor:default }
+.dft-kaki { text-align:center; font-size:12.5px; color:var(--d-mut); margin:14px 0 0 }

@@ -481,3 +481,35 @@ td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !im
   .rk-top,.rk-card,.rk-kartu{break-inside:avoid;box-shadow:none!important}
   .rk-cols{grid-template-columns:1.4fr 1fr}
 }
+
+/* Menu Pendaftaran (pdf-*) */
+.pdf-filter { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px }
+.pdf-filter select, .pdf-buat input, .pdf-buat select { padding:8px 10px; border:1px solid var(--line, rgba(128,128,128,.4)); border-radius:8px; background:transparent; color:inherit; font:inherit }
+.pdf-galat { color:#b42318; font-weight:600 }
+.pdf-list { display:grid; gap:8px }
+.pdf-item { border:1px solid var(--line, rgba(128,128,128,.35)); border-left:4px solid #94a3b8; border-radius:10px; overflow:hidden }
+.pdf-item.st-baru { border-left-color:#2563eb }
+.pdf-item.st-diterima { border-left-color:#16a34a }
+.pdf-item.st-ditolak, .pdf-item.mati { border-left-color:#b42318 }
+.pdf-bar { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; width:100%; text-align:left; padding:10px 12px; background:transparent; border:0; color:inherit; font:inherit; cursor:pointer }
+.pdf-bar.static { cursor:default }
+.pdf-bar strong { flex:1 1 180px }
+.pdf-bar span, .pdf-bar small { opacity:.75 }
+.pdf-badge { font-style:normal; font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; background:rgba(128,128,128,.18) }
+.pdf-badge.st-baru { background:#dbeafe; color:#1e40af }
+.pdf-badge.st-diterima { background:#dcfce7; color:#166534 }
+.pdf-badge.st-ditolak { background:#fee2e2; color:#991b1b }
+.pdf-badge.peringatan { background:#fef3c7; color:#92400e }
+.pdf-detail { padding:4px 12px 12px }
+.pdf-detail dl { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px 16px; margin:8px 0 }
+.pdf-detail dt { font-size:12px; opacity:.7 }
+.pdf-detail dd { margin:0; overflow-wrap:anywhere }
+.pdf-aksi { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px }
+.pdf-buat { border:1px dashed var(--line, rgba(128,128,128,.45)); border-radius:10px; padding:12px; margin-bottom:12px }
+.pdf-buat h4 { margin:0 0 8px }
+.pdf-baris { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-bottom:10px }
+.pdf-baris label { display:grid; gap:4px; font-size:13px }
+.pdf-url { display:block; padding:8px 10px; border-radius:8px; background:rgba(128,128,128,.14); overflow-wrap:anywhere; font-size:13px }
+.pdf-qr { display:block; margin-top:10px; background:#fff; padding:6px; border-radius:8px }
+.pdf-bar > * { min-width:0 }
+.pdf-bar.static small { flex:1 1 100% }
