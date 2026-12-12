@@ -81,6 +81,7 @@ function excelSerialToDate(value) {
   return '';
 }
 
+const KOLOM_HP = /^(kontak darurat|contact darurat|hp istri|contact person|cp)$/i;
 function displayValue(value, key = '') {
   if (value === null || value === undefined || value === '') return '—';
   if (DATE_FIELD.test(key)) {
@@ -94,6 +95,11 @@ function displayValue(value, key = '') {
     return `${(value * 100).toFixed(1)}%`;
   }
   if (typeof value === 'object') return JSON.stringify(value);
+  // Nomor HP dari Excel sering kehilangan angka 0 di depan. Hanya tampilannya yang dilengkapi; data aslinya tidak diubah.
+  if (KOLOM_HP.test(String(key).trim())) {
+    const polos = String(value).trim().replace(/[\s-]/g, '');
+    if (/^8\d{8,12}$/.test(polos)) return `0${polos}`;
+  }
   return String(value);
 }
 

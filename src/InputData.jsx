@@ -16,8 +16,8 @@ const amodiOf = d => { const k = kunciAmodiDari(d); return k === undefined ? '' 
 
 const SECTIONS = [
   ['Identitas kerja', [
-    F('AMODI', 'AMODI', { req: 1 }), F('NRP', 'NRP'), F('NRPP', 'NRPP'), F('Nama', 'Nama lengkap', { req: 1 }), F('District', 'District', { list: 1 }),
-    F('Perusahaan', 'Company', { list: 1 }), F('Jabatan', 'Jabatan', { req: 1, list: 1 }), F('Departemen', 'Departemen', { list: 1 }),
+    F('AMODI', 'AMODI', { req: 1 }), F('NRP', 'NRP'), F('NRPP', 'NRPP'), F('Nama', 'Nama lengkap', { req: 1 }),
+    F('Jabatan', 'Jabatan', { req: 1, list: 1 }), F('Departemen', 'Departemen', { list: 1 }),
     F('Status Karyawan', 'Status karyawan', { list: 1 }), F('Status', 'Status (keluarga)', { list: 1 }), F('Ring', 'Ring', { list: 1 }), F('Tanggal Masuk', 'Tanggal masuk', { date: 1 })
   ], 'Masa kerja dan umur dihitung otomatis dari tanggal masuk dan tanggal lahir.'],
   ['Data pribadi', [
@@ -184,6 +184,12 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
       CERTS.forEach(([k]) => { if (certs[k] !== isOn(editing?.data?.[k])) out[k] = certs[k] ? CERT_ON : ''; else if (editing) out[k] = editing.data?.[k] ?? ''; });
       // Tulis ke kedua versi nama kolom (pendek dan panjang) bila versi panjang dipakai di data, supaya tabel dan form selalu sama.
       ALIAS_KOLOM.forEach(([pendek, panjang]) => { if (rows.some(r => panjang in (r.data || {})) || (editing && panjang in (editing.data || {}))) out[panjang] = out[pendek] ?? ''; });
+      // District dan Company tidak ada di form (nilainya sama untuk semua karyawan). Karyawan baru mengikuti nilai yang sudah ada di data.
+      if (!editing) ['District', 'Company', 'Perusahaan'].forEach(k => {
+        if (String(out[k] ?? '').trim() !== '') return;
+        const ada = rows.map(r => r.data?.[k]).find(v => String(v ?? '').trim() !== '');
+        if (ada !== undefined) out[k] = ada;
+      });
       const amodi = String(out.AMODI || '').trim();
       if (!amodi || !String(out.Nama || '').trim() || !String(out.Jabatan || '').trim()) throw new Error('AMODI, nama, dan jabatan wajib diisi.');
       if (!editing && rows.some(r => amodiOf(r.data).toLowerCase() === amodi.toLowerCase())) throw new Error('AMODI sudah dipakai karyawan lain.');
