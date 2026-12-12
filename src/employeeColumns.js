@@ -30,7 +30,8 @@ const SPEC = [
   { label: 'Istri/Keluarga', keys: ['Istri/Keluarga', 'Istri'] },
   { label: 'Alamat Domisili', keys: ['Alamat Domisili', 'Domisili'] },
   { label: 'Ring', keys: ['Ring'] },
-  { label: 'Contact Darurat', keys: ['HP Istri', 'Contact Darurat', 'Kontak Darurat'] },
+  { label: 'HP Istri', keys: ['HP Istri'] },
+  { label: 'Kontak Darurat', keys: ['Kontak Darurat'] },
   { label: 'NIK', keys: ['NIK'] },
   { label: 'Contact Person', keys: ['Contact Person', 'CP'] },
   { label: 'NPWP', keys: ['NPWP'] },
@@ -71,7 +72,12 @@ const N = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 /** Mengembalikan daftar kolom (nama asli, atau "#no" / "#masa" / "#umur" untuk kolom hitung) dan peta judul tampilan (arr.labels). */
 // Kolom yang disembunyikan di tampilan website (datanya tetap ada dan tetap ikut di backup Excel).
 const SEMBUNYI = new Set(['District', 'Company']);
-const DUP_SERTIFIKAT = [['P360', 'P360/CWE'], ['PC210', 'PC210/300'], ['PC350', 'PC350LC'], ['D85', 'D85SS']];
+// Pasangan nama kolom [versi pendek, versi panjang] yang isinya sama. Tabel memakai versi panjang; versi pendek disembunyikan di tampilan website.
+// Form Input data menulis ke kedua versi sekaligus (lihat InputData.jsx) supaya keduanya selalu sama.
+export const ALIAS_KOLOM = [['Ibu', 'Ibu Kandung'], ['Email', 'E-Mail'], ['Istri', 'Istri/Keluarga'], ['Alamat', 'Alamat Rumah'], ['BPJS TK', 'BPJS Ketenagakerjaan'], ['BPJS Kes', 'BPJS Kesehatan'], ['Domisili', 'Alamat Domisili'], ['Gol. Darah', 'Golongan Darah'], ['Pendidikan', 'Pendidikan Terakhir'], ['P360', 'P360/CWE'], ['PC210', 'PC210/300'], ['PC350', 'PC350LC'], ['D85', 'D85SS']];
+// 'Contact Darurat' (isi lama dari Excel) tidak dipakai: nomor darurat yang benar ada di kolom 'Kontak Darurat'.
+const DUP_SERTIFIKAT = [...ALIAS_KOLOM, ['Company', 'Perusahaan']];
+const SEMBUNYI_KOLOM = ['Contact Darurat'];
 
 export function arrangeEmployee(dataColumns, tampilan = false) {
   const used = new Set(); const labels = {}; const out = [];
@@ -86,9 +92,9 @@ export function arrangeEmployee(dataColumns, tampilan = false) {
   tailCols.forEach(x => used.add(x.col));
   // Kolom CP disembunyikan bila kolom Contact Person sudah ada (isinya sama).
   const hasCP = dataColumns.some(c => N(c) === 'contact person');
-  // Nama sertifikat versi pendek (P360, PC210, PC350, D85) isinya identik dengan versi panjang; disembunyikan di tampilan website saja.
+  // Kolom versi pendek yang kembar dengan versi panjang disembunyikan di tampilan website saja (unduhan Excel tetap lengkap).
   const kembar = c => tampilan && DUP_SERTIFIKAT.some(([pendek, panjang]) => N(c) === N(pendek) && dataColumns.some(x => N(x) === N(panjang)));
-  dataColumns.filter(c => !used.has(c) && !(hasCP && N(c) === 'cp') && !kembar(c)).forEach(c => out.push(c));
+  dataColumns.filter(c => !used.has(c) && !(hasCP && N(c) === 'cp') && !kembar(c) && !(tampilan && SEMBUNYI_KOLOM.some(x => N(x) === N(c)))).forEach(c => out.push(c));
   tailCols.forEach(x => { labels[x.col] = x.t.label; out.push(x.col); });
   Object.defineProperty(out, 'labels', { value: labels });
   return out;

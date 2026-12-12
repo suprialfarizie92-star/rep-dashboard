@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { cekKaryawan } from './validasi.js';
+import { ALIAS_KOLOM } from './employeeColumns.js';
 import './inputdata.css';
 
 // Isi sel bila sertifikat dicentang. Hanya dipakai untuk sertifikat yang diubah; yang tidak disentuh dibiarkan.
@@ -84,10 +85,12 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
     const base = { ...(row?.data || {}), ...(privMap?.[row?.row_index] || {}) };
     const akhirAsli = String(base['Akhir Kontrak'] ?? '').trim();
     if (!String(base.AMODI ?? '').trim()) base.AMODI = amodiOf(base);
+    // Tabel menampilkan nama kolom panjang. Bila terisi, itu yang dipakai agar form sama dengan yang terlihat di tabel.
+    ALIAS_KOLOM.forEach(([pendek, panjang]) => { if (String(base[panjang] ?? '').trim() !== '') base[pendek] = base[panjang]; });
     DATE_KEYS.forEach(k => { base[k] = toDate(base[k]) || ''; });
     initForm.current = base;
     setForm(base);
-    setCerts(Object.fromEntries(CERTS.map(([k]) => [k, isOn(row?.data?.[k])])));
+    setCerts(Object.fromEntries(CERTS.map(([k]) => [k, isOn(row?.data?.[k]) || isOn(row?.data?.[(ALIAS_KOLOM.find(x => x[0] === k) || [])[1]])])));
     // Karyawan tetap di data ditulis "PKWTT" (teks) di kolom kontrak, bukan tanggal.
     setKontrak(row ? (akhirAsli && !/pkwtt|tetap|permanen/i.test(akhirAsli) ? 'PKWT' : 'PKWTT') : 'PKWT');
     setSel(row ? row.id : '');
@@ -179,6 +182,8 @@ export default function InputData({ canPrivate, isAdmin, initialRow, split, toDa
         if (!out['Akhir Kontrak'] && akhirAsli && !toDate(akhirAsli) && !teksTetap(akhirAsli)) out['Akhir Kontrak'] = akhirAsli;
       }
       CERTS.forEach(([k]) => { if (certs[k] !== isOn(editing?.data?.[k])) out[k] = certs[k] ? CERT_ON : ''; else if (editing) out[k] = editing.data?.[k] ?? ''; });
+      // Tulis ke kedua versi nama kolom (pendek dan panjang) bila versi panjang dipakai di data, supaya tabel dan form selalu sama.
+      ALIAS_KOLOM.forEach(([pendek, panjang]) => { if (rows.some(r => panjang in (r.data || {})) || (editing && panjang in (editing.data || {}))) out[panjang] = out[pendek] ?? ''; });
       const amodi = String(out.AMODI || '').trim();
       if (!amodi || !String(out.Nama || '').trim() || !String(out.Jabatan || '').trim()) throw new Error('AMODI, nama, dan jabatan wajib diisi.');
       if (!editing && rows.some(r => amodiOf(r.data).toLowerCase() === amodi.toLowerCase())) throw new Error('AMODI sudah dipakai karyawan lain.');
