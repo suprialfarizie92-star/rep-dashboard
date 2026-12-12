@@ -1019,6 +1019,15 @@ function AppUtama() {
   const bolehMenu = id => permissions.some(p => p.module_key === `menu:${id}` && p.can_read);
   const canSee = item => item.id === 'dashboard' || (item.id === 'pendaftaran' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Data_Rekrutmen' && p.can_read))) : item.id === 'tes' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Tes_Teori' && p.can_write))) : isAdmin || (punyaBarisMenu ? bolehMenu(item.id) : (item.id === 'input' ? permissions.some(p => p.module_key === 'Data_Karyawan' && p.can_write) : (item.perms || item.modules).some(k => permissions.some(p => p.module_key === k && p.can_read)))));
   const visibleNav = NAV.filter(canSee);
+  // Jumlah pendaftar online yang belum diproses (hanya Admin dan HR yang bisa membacanya).
+  const [pendaftarBaru, setPendaftarBaru] = useState(0);
+  const bolehLihatPendaftar = isAdmin || profile?.role === 'hr';
+  const muatPendaftarBaru = useCallback(async () => {
+    if (!bolehLihatPendaftar) return;
+    const r = await supabase.from('pendaftaran').select('id', { count: 'exact', head: true }).eq('status', 'baru');
+    if (!r.error) setPendaftarBaru(r.count || 0);
+  }, [bolehLihatPendaftar]);
+  useEffect(() => { muatPendaftarBaru(); const t = setInterval(muatPendaftarBaru, 120000); return () => clearInterval(t); }, [muatPendaftarBaru, activeModule]);
   const lisensiBadge = useMemo(() => licenseExpiringPeople(overviewData, 30), [overviewData]);
   const curNav = NAV.find(n => n.id === activeNav);
   const activeCanWrite = isAdmin || permissions.some(p=>p.module_key===activeModule && p.can_write);
@@ -1450,7 +1459,7 @@ const saveRecord = async (formData) => {
 </div>
       <nav className="main-nav">{visibleNav.map(item=>{
         const on = item.id === 'input' ? activeModule === 'Input' : activeModule !== 'Settings' && activeModule !== 'Input' && activeNav === item.id;
-        return <button key={item.id} className={`nav-item ${on?'active':''}`} onClick={()=>item.id==='input' ? (setInputRow(null), setInputPrefill(null), openModule('Input', null, 'input')) : openModule(item.modules[0], item.preset||null, item.id)}><Icon name={item.icon}/><span>{item.label}</span>{item.id==='lisensi' && lisensiBadge>0 && <em className="nav-badge">{lisensiBadge}</em>}</button>;
+        return <button key={item.id} className={`nav-item ${on?'active':''}`} onClick={()=>item.id==='input' ? (setInputRow(null), setInputPrefill(null), openModule('Input', null, 'input')) : openModule(item.modules[0], item.preset||null, item.id)}><Icon name={item.icon}/><span>{item.label}</span>{item.id==='lisensi' && lisensiBadge>0 && <em className="nav-badge">{lisensiBadge}</em>}{item.id==='pendaftaran' && pendaftarBaru>0 && <em className="nav-badge">{pendaftarBaru}</em>}</button>;
       })}</nav>
       <div className="sidebar-bottom"><button className={`nav-item ${activeModule==='Settings'?'active':''}`} onClick={()=>setActiveModule('Settings')}><Icon name="settings"/><span>Pengaturan</span></button><div className="database-status"><span className="pulse"/><div><strong>Database online</strong><small>Realtime connected</small></div></div><div className="user-mini"><div className="avatar">{(profile.display_name||profile.username||'U').slice(0,1).toUpperCase()}</div><div className="user-mini-text"><strong>{profile.display_name || profile.username}</strong><small>{String(profile.role || 'viewer').toUpperCase()}</small></div><button title="Keluar" onClick={logout}><Icon name="logout" size={17}/></button></div></div>
     </aside>

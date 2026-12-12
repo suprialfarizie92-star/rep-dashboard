@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { supabase } from './supabase.js';
 import { analisisTurnover, buatIcs, cekKualitas, kepatuhanTraining, kumpulJatuhTempo, perluPerhatian, ringkasanBulanan, tindakLanjutPic, trenAtrGrup } from './analisis.js';
 import './dashboard.css';
@@ -298,6 +299,30 @@ function Ringkasan({ data }) {
   const A = R.atr;
   const selisih = A ? A.aktual - A.plan : 0;
   const maksPic = Math.max(1, ...R.tindak.picTerlewat.map(p => p.terlewat));
+  const unduhExcel = () => {
+    const wb = XLSX.utils.book_new();
+    const fmtT = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+    const ringkas = [
+      ['Ringkasan REP INDO - PT. Ryan Eka Pratama, Site Bontang'], ['Dicetak', fmtT(R.tanggal)], R.periode ? ['Periode absensi', lbl(R.periode)] : [], [],
+      ['Indikator', 'Nilai', 'Catatan'],
+      ['Karyawan aktif', R.aktif, ''],
+      ...(A ? [[`ATR ${lbl(A.periode)}`, A.mtd === null ? '' : Number((A.mtd * 100).toFixed(2)), `Target ${(A.target * 100).toFixed(0)}% (nilai dalam persen)`], ['Manpower aktual', A.aktual, ''], ['Manpower plan', A.plan, selisih > 0 ? `Lebih ${selisih}` : selisih < 0 ? `Kurang ${-selisih}` : 'Sesuai plan']] : []),
+      [`Turnover ${R.turnover.tahun} (orang keluar)`, R.turnover.total, R.turnover.tingkat !== null ? `${(R.turnover.tingkat * 100).toFixed(1)}% setahun` : ''],
+      ...(R.training ? [['Kepatuhan training', Number((R.training.rate * 100).toFixed(1)), `${R.training.aktual} dari ${R.training.plan} sesi (persen)`]] : []),
+      ['Tindak lanjut terbuka', R.tindak.terbuka, `${R.tindak.terlewat} terlewat jatuh tempo`],
+      ['Kontrak habis 30 hari ke depan', R.jatuhTempo.kontrak30.length, ''], ['Lisensi jatuh tempo 30 hari', R.jatuhTempo.lisensi30, ''], ['Kompetensi jatuh tempo 30 hari', R.jatuhTempo.kompetensi30, ''], ['Kendaraan dan unit jatuh tempo 30 hari', R.jatuhTempo.kendaraan30, ''],
+      ['Terlewat dalam 60 hari terakhir', R.jatuhTempo.terlewat, '']
+    ];
+    const w1 = XLSX.utils.aoa_to_sheet(ringkas); w1['!cols'] = [{ wch: 42 }, { wch: 14 }, { wch: 44 }]; XLSX.utils.book_append_sheet(wb, w1, 'Ringkasan');
+    if (A) {
+      const w2 = XLSX.utils.aoa_to_sheet([['Grup', 'Plan', 'Aktual', 'ATR MTD (%)', 'Target (%)'], ...A.grup.map(g => [g.nama, g.plan, g.aktual, g.mtd === null ? '' : Number((g.mtd * 100).toFixed(2)), Number((A.target * 100).toFixed(0))])]);
+      w2['!cols'] = [{ wch: 28 }, { wch: 8 }, { wch: 8 }, { wch: 14 }, { wch: 12 }]; XLSX.utils.book_append_sheet(wb, w2, 'ATR per grup');
+    }
+    const w3 = XLSX.utils.aoa_to_sheet([['Nama', 'Detail', 'Jatuh tempo', 'Sisa hari'], ...R.jatuhTempo.kontrak30.map(x => [x.nama, x.detail || '', fmtT(x.tgl), x.left])]);
+    w3['!cols'] = [{ wch: 30 }, { wch: 40 }, { wch: 14 }, { wch: 10 }]; XLSX.utils.book_append_sheet(wb, w3, 'Kontrak 30 hari');
+    if (R.tindak.picTerlewat.length) { const w4 = XLSX.utils.aoa_to_sheet([['PIC', 'Tindak lanjut terlewat'], ...R.tindak.picTerlewat.map(p => [p.pic, p.terlewat])]); w4['!cols'] = [{ wch: 28 }, { wch: 22 }]; XLSX.utils.book_append_sheet(wb, w4, 'PIC terlewat'); }
+    XLSX.writeFile(wb, `Ringkasan_REP_INDO_${hariIniIso()}.xlsx`);
+  };
   const Kartu = ({ judul, nilai, catatan, nada = 'nil', children }) => (
     <div className={`rk-kartu rk-${nada}`}><small>{judul}</small><strong>{nilai}</strong>{catatan && <span>{catatan}</span>}{children}</div>
   );
@@ -309,7 +334,7 @@ function Ringkasan({ data }) {
           <h2>Ringkasan REP INDO</h2>
           <p>{R.periode ? `Periode absensi ${lbl(R.periode)} · ` : ''}Dicetak {R.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
         </div>
-        <button type="button" className="btn light no-print" onClick={() => window.print()}>Cetak / simpan PDF</button>
+        <span className="no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn light" onClick={unduhExcel}>Unduh Excel</button><button type="button" className="btn light" onClick={() => window.print()}>Cetak / simpan PDF</button></span>
       </div>
 
       <div className="rk-grid">

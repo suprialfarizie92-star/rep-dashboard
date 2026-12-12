@@ -513,3 +513,5 @@ td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !im
 .pdf-qr { display:block; margin-top:10px; background:#fff; padding:6px; border-radius:8px }
 .pdf-bar > * { min-width:0 }
 .pdf-bar.static small { flex:1 1 100% }
+.pdf-cek { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:6px 14px; padding-top:8px }
+.pdf-cek label { display:flex; gap:8px; align-items:center; cursor:pointer }

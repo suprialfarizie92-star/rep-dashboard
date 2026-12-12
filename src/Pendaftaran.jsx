@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { supabase } from './supabase';
-import { buatKode, digits, keRekrutmen, keKaryawanPrefill, labelDari, urlTautan } from './pendaftaran.js';
+import { buatKode, digits, keRekrutmen, keKaryawanPrefill, labelDari, urlTautan, ITEM_ONBOARDING, karyawanBaru } from './pendaftaran.js';
 import './dashboard.css';
 
 // Menu Pendaftaran (HR dan Admin): kotak masuk pendaftar dari formulir online + pengelolaan tautan formulir.
@@ -107,6 +107,7 @@ export default function Pendaftaran({ data = [], onTerimaKaryawan, onNotice, onR
       <div className="module-tabs" role="tablist" style={{ marginBottom: 12 }}>
         <button type="button" role="tab" aria-selected={tab === 'pendaftar'} className={`module-tab ${tab === 'pendaftar' ? 'active' : ''}`} onClick={() => setTab('pendaftar')}>Pendaftar{hitung.baru ? ` (${hitung.baru} baru)` : ''}</button>
         <button type="button" role="tab" aria-selected={tab === 'tautan'} className={`module-tab ${tab === 'tautan' ? 'active' : ''}`} onClick={() => setTab('tautan')}>Tautan formulir</button>
+        <button type="button" role="tab" aria-selected={tab === 'onboarding'} className={`module-tab ${tab === 'onboarding' ? 'active' : ''}`} onClick={() => setTab('onboarding')}>Checklist karyawan baru</button>
       </div>
       {err && <p className="pdf-galat">{err}</p>}
       {muat && !daftar.length && !tautan.length && !err && <p className="subtle">Memuat...</p>}
@@ -150,6 +151,7 @@ export default function Pendaftaran({ data = [], onTerimaKaryawan, onNotice, onR
         </div>
       </>}
 
+      {tab === 'onboarding' && <TabOnboarding data={data} lapor={lapor} />}
       {tab === 'tautan' && !err && <TabTautan tautan={tautan} hitungPer={hitungPer} onChanged={muatSemua} lapor={lapor} />}
     </section>
   </div>;
@@ -238,6 +240,69 @@ function TabTautan({ tautan, hitungPer, onChanged, lapor }) {
               <button type="button" className="btn light" onClick={() => (mati && !t.aktif ? perpanjang(t) : toggle(t))}>{t.aktif ? 'Nonaktifkan' : 'Aktifkan lagi'}</button>
             </div>
             {qr[t.kode] && <img className="pdf-qr" src={qr[t.kode]} alt={`QR tautan ${t.kode}`} width="200" height="200" />}
+          </div>
+        </article>;
+      })}
+    </div>
+  </>;
+}
+
+function TabOnboarding({ data, lapor }) {
+  const [hari, setHari] = useState(90);
+  const [hanyaKurang, setHanyaKurang] = useState(true);
+  const [selesai, setSelesai] = useState({}); // `${amodi}|${item}` -> true
+  const [muat, setMuat] = useState(true);
+  const [err, setErr] = useState('');
+  const orang = useMemo(() => karyawanBaru(data, hari), [data, hari]);
+
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      const r = await supabase.from('onboarding_item').select('amodi,item,selesai').limit(5000);
+      if (!on) return;
+      if (r.error) setErr(`Gagal memuat checklist: ${r.error.message}. Menu ini hanya untuk akun Admin dan HR.`);
+      else setSelesai(Object.fromEntries((r.data || []).filter(x => x.selesai).map(x => [`${x.amodi}|${x.item}`, true])));
+      setMuat(false);
+    })();
+    return () => { on = false; };
+  }, []);
+
+  const ubah = async (amodi, item, nilai) => {
+    const kunci = `${amodi}|${item}`;
+    setSelesai(s => { const n = { ...s }; if (nilai) n[kunci] = true; else delete n[kunci]; return n; }); // tampil dulu, simpan menyusul
+    const r = nilai
+      ? await supabase.from('onboarding_item').upsert({ amodi, item, selesai: true, tanggal: new Date().toISOString().slice(0, 10) }, { onConflict: 'amodi,item' })
+      : await supabase.from('onboarding_item').delete().eq('amodi', amodi).eq('item', item);
+    if (r.error) {
+      setSelesai(s => { const n = { ...s }; if (nilai) delete n[kunci]; else n[kunci] = true; return n; });
+      lapor(`Gagal menyimpan: ${r.error.message}`);
+    }
+  };
+
+  const hitung = o => ITEM_ONBOARDING.filter(i => selesai[`${o.amodi}|${i}`]).length;
+  const tampil = orang.filter(o => !hanyaKurang || hitung(o) < ITEM_ONBOARDING.length);
+  const fmt = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+
+  return <>
+    <div className="pdf-filter">
+      <select value={hari} onChange={e => setHari(Number(e.target.value))} aria-label="Masuk dalam"><option value={30}>Masuk 30 hari terakhir</option><option value={90}>Masuk 90 hari terakhir</option><option value={180}>Masuk 180 hari terakhir</option></select>
+      <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={hanyaKurang} onChange={e => setHanyaKurang(e.target.checked)} /> Hanya yang belum lengkap</label>
+    </div>
+    {err && <p className="pdf-galat">{err}</p>}
+    {muat && !err && <p className="subtle">Memuat...</p>}
+    {!muat && !err && !tampil.length && <p className="subtle">{orang.length ? 'Semua karyawan baru sudah lengkap.' : 'Tidak ada karyawan yang masuk pada rentang ini.'}</p>}
+    <div className="pdf-list">
+      {tampil.map(o => {
+        const n = hitung(o);
+        return <article key={o.amodi} className={`pdf-item ${n === ITEM_ONBOARDING.length ? 'st-diterima' : 'st-baru'}`}>
+          <div className="pdf-bar static">
+            <strong>{o.nama}</strong>
+            <span>{o.jabatan} · {o.amodi}</span>
+            <small>Masuk {fmt(o.masuk)}</small>
+            <em className={`pdf-badge ${n === ITEM_ONBOARDING.length ? 'st-diterima' : 'st-baru'}`}>{n}/{ITEM_ONBOARDING.length}</em>
+          </div>
+          <div className="pdf-detail pdf-cek">
+            {ITEM_ONBOARDING.map(i => <label key={i}><input type="checkbox" checked={!!selesai[`${o.amodi}|${i}`]} onChange={e => ubah(o.amodi, i, e.target.checked)} /> {i}</label>)}
           </div>
         </article>;
       })}

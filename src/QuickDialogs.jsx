@@ -159,6 +159,65 @@ export function KontrakDialog({ x, data, onClose, onSaved }) {
   );
 }
 
+/* ---------- Kontrak: perpanjang beberapa karyawan sekaligus ---------- */
+export function KontrakMassalDialog({ daftar, data, onClose, onSaved }) {
+  const C = useMemo(() => colsOf(data, 'Data_Karyawan', { awal: [/^awal\s*kontrak/i, 'Awal Kontrak'], akhir: [/^akhir\s*kontrak/i, 'Akhir Kontrak'] }), [data]);
+  const [dur, setDur] = useState(6);
+  const [pilih, setPilih] = useState(() => new Set(daftar.filter(x => x.ri !== undefined && x.akhir).map(x => x.ri)));
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [maju, setMaju] = useState('');
+  const calon = daftar.filter(x => x.ri !== undefined && x.akhir);
+  const rencana = x => { const awal = addDays(isoOf(x.akhir), 1); return { awal, akhir: addDays(addMonths(awal, dur), -1) }; };
+  const toggle = ri => setPilih(s => { const n = new Set(s); if (n.has(ri)) n.delete(ri); else n.add(ri); return n; });
+  const save = async () => {
+    const dipilih = calon.filter(x => pilih.has(x.ri));
+    if (!dipilih.length) { setErr('Pilih minimal satu karyawan.'); return; }
+    setBusy(true); setErr('');
+    const KR = data.filter(r => r.module === 'Data_Kontrak');
+    const kk = keysOf(data, 'Data_Kontrak'); const sample = KR[0]?.data || {};
+    const awalK = kk.find(q => /awal\s*kontrak/i.test(q)); const akhirK = kk.find(q => /akhir\s*kontrak/i.test(q));
+    let ok = 0;
+    try {
+      for (const x of dipilih) {
+        setMaju(`${ok + 1} dari ${dipilih.length}: ${x.nama || x.id}`);
+        const { awal, akhir } = rencana(x);
+        const cur = recOf(data, 'Data_Karyawan', x.ri)?.data || {};
+        await patchRow('Data_Karyawan', x.ri, { [C.awal]: old => wr(old, awal), [C.akhir]: old => wr(old, akhir) });
+        if (KR.length) {
+          const put = (re, v) => { const k = kk.find(q => re.test(q)); return k ? [[k, v]] : []; };
+          const row = Object.fromEntries([
+            ...put(/^(amodi)$/i, val(cur, 'AMODI') ?? ''), ...put(/^nrp$/i, val(cur, 'NRP') ?? ''), ...put(/^nama/i, x.nama ?? ''), ...put(/^jabatan/i, x.jab ?? ''), ...put(/^departemen|^department/i, x.dept ?? ''),
+            ...(awalK ? [[awalK, wr(sample[awalK], awal)]] : []), ...(akhirK ? [[akhirK, wr(sample[akhirK], akhir)]] : []),
+            ...put(/^keterangan/i, 'Perpanjangan')
+          ]);
+          await insertRow('Data_Kontrak', row);
+        }
+        ok += 1;
+      }
+      onSaved(`${ok} kontrak diperpanjang ${dur} bulan.`);
+    } catch (e) {
+      setErr(`Berhenti setelah ${ok} dari ${dipilih.length} karyawan: ${e.message || e}. Yang sudah tersimpan tidak dibatalkan, tutup lalu muat ulang data untuk melihat sisanya.`); setBusy(false);
+    }
+  };
+  return (
+    <Shell title="Perpanjang kontrak sekaligus" wide sub="Kontrak baru dimulai sehari setelah kontrak lama berakhir. Hilangkan centang untuk karyawan yang tidak diperpanjang." onClose={onClose} onSubmit={save} busy={busy} err={err} saveLabel={`Perpanjang ${pilih.size} orang`}>
+      <div className="ud-grid">
+        <Fld label="Durasi kontrak baru"><select value={dur} onChange={e => setDur(Number(e.target.value))} disabled={busy}>{DURASI.map(d => <option key={d} value={d}>{d} bulan</option>)}</select></Fld>
+        <Fld label="Dipilih"><span>{pilih.size} dari {calon.length}</span></Fld>
+        <span><button type="button" className="btn light mini" disabled={busy} onClick={() => setPilih(new Set(calon.map(x => x.ri)))}>Pilih semua</button> <button type="button" className="btn light mini" disabled={busy} onClick={() => setPilih(new Set())}>Kosongkan</button></span>
+      </div>
+      <div style={{ maxHeight: 320, overflow: 'auto', marginTop: 10 }}>
+        <table className="ttable"><thead><tr><th /><th>Nama</th><th>Jabatan</th><th>Berakhir</th><th>Kontrak baru</th></tr></thead>
+          <tbody>{calon.map(x => { const r = rencana(x); const on = pilih.has(x.ri); return (
+            <tr key={x.ri} style={on ? undefined : { opacity: 0.5 }}>
+              <td><input type="checkbox" checked={on} onChange={() => toggle(x.ri)} disabled={busy} aria-label={`Pilih ${x.nama || x.id}`} /></td>
+              <td>{x.nama || '—'}<br /><small>{x.id}</small></td><td>{x.jab || '—'}</td><td>{fd(x.akhir)}</td><td>{fd(toDate(r.awal))} – {fd(toDate(r.akhir))}</td>
+            </tr>); })}</tbody></table>
+      </div>
+      {busy && <p className="ud-sub">Menyimpan {maju}...</p>}
+    </Shell>
+  );
+}
+
 /* ---------- Database Manpower: kebutuhan per jabatan ---------- */
 export function KebutuhanDialog({ jab, data, onClose, onSaved }) {
   const C = useMemo(() => colsOf(data, 'Data_Kebutuhan', { jab: [/jabatan|position|posisi/i, 'Jabatan'], plan: [/kebutuhan|plan|target|formasi/i, 'Plan'], akt: [/aktual|actual|eksisting|existing|terisi/i, 'Aktual'], dept: [/departemen|department|departement/i, 'Departemen'], shift: [/shift/i, 'Shift'] }), [data]);

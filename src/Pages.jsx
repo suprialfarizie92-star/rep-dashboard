@@ -7,7 +7,7 @@ import { DAY, avg, daysLeft, fmt, isLicense, norm, num, toDate, today, val, year
 import AtrUpdate from './AtrUpdate.jsx';
 import { teksNode, useTabelPintar } from './TabelPintar.jsx';
 import UnitDates from './UnitDates.jsx';
-import { KompetensiDialog, KontrakDialog, KebutuhanDialog, PicaDialog, RiwayatDialog, useFlash } from './QuickDialogs.jsx';
+import { KompetensiDialog, KontrakDialog, KontrakMassalDialog, KebutuhanDialog, PicaDialog, RiwayatDialog, useFlash } from './QuickDialogs.jsx';
 import './dashboard.css';
 import './pages.css';
 
@@ -333,14 +333,15 @@ function KontrakPage({ data, loading, onRefresh, onOpen }) {
     const years = [...new Set([...kon.map(r => yearOf(val(r, 'Awal Kontrak'))), today().getFullYear()].filter(Boolean))].sort((a, b) => b - a);
     return { thn, bln, soon, years, baru: bln.reduce((s, x) => s + x.baru, 0), pj: bln.reduce((s, x) => s + x.pj, 0), tetap: bln.reduce((s, x) => s + x.tetap, 0), akhir: bln.reduce((s, x) => s + x.akhir, 0) };
   }, [data, yr, win]);
-  const [dlg, setDlg] = useState(null); const [flash, setFlash] = useFlash();
+  const [dlg, setDlg] = useState(null); const [massal, setMassal] = useState(false); const [flash, setFlash] = useFlash();
   const edit = x => (x.ri !== undefined ? setDlg(x) : onOpen('Data_Karyawan', RAW('kontrak', r => String(val(r, 'AMODI', 'NRP') ?? '') === String(x.id ?? ''), `Kontrak • ${x.nama || x.id}`)));
   return <Wrap loading={loading} data={data}>
     {flash}
     {dlg && <KontrakDialog x={dlg} data={data} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
+    {massal && <KontrakMassalDialog daftar={K.soon} data={data} onClose={() => setMassal(false)} onSaved={m => { setMassal(false); setFlash(m); onRefresh && onRefresh(); }} />}
     <Head title="Kontrak" sub="Rekap penandatanganan kontrak per bulan: karyawan baru, perpanjangan, dan yang menjadi PKWTT."><WinSel win={win} setWin={setWin} /><Refresh onRefresh={onRefresh} /></Head>
     <Cards items={[{ v: fmt(K.thn.length, 0), l: `Kontrak ditandatangani ${yr}`, t: 'blue' }, { v: fmt(K.baru, 0), l: 'Karyawan baru', t: 'green' }, { v: fmt(K.pj, 0), l: 'Perpanjangan', t: 'amber' }, { v: fmt(K.tetap, 0), l: 'Menjadi PKWTT', t: 'violet' }, { v: fmt(K.akhir, 0), l: `Kontrak berakhir di ${yr}`, t: 'gray' }, { v: fmt(K.soon.length, 0), l: `Berakhir ≤ ${win} hari (termasuk lewat)`, t: 'red' }]} />
-    <div className="idrow-bar"><YearSel years={K.years} value={yr} set={setYr} /></div>
+    <div className="idrow-bar"><YearSel years={K.years} value={yr} set={setYr} />{K.soon.some(x => x.ri !== undefined) && <button type="button" className="btn primary" onClick={() => setMassal(true)}>Perpanjang sekaligus ({K.soon.length})</button>}</div>
     <Panel title="Kontrak segera berakhir" sub={`Karyawan PKWT yang kontraknya sudah lewat atau berakhir dalam ${win} hari (${K.soon.length} orang). Klik baris untuk memperpanjang kontrak atau menjadikannya PKWTT.`}>
       <Tbl limit0={10} rows={K.soon} onRow={edit} empty="Tidak ada kontrak yang segera berakhir." cols={[{ h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Departemen', r: x => x.dept || '—' }, { h: 'Akhir kontrak', r: x => fd(x.akhir) },
         { h: 'Sisa', r: x => <Bdg s={stOf(x.left, win)} text={x.left < 0 ? `Lewat ${-x.left} hari` : `${x.left} hari`} /> }, { h: '', r: () => <span className="muted-cell">Perpanjang / PKWTT</span> }]} />

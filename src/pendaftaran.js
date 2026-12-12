@@ -117,3 +117,26 @@ export function keKaryawanPrefill(p) {
   salin('No. HP', 'CP');
   return o;
 }
+
+// ---------- Checklist karyawan baru ----------
+export const ITEM_ONBOARDING = ['MCU', 'Induksi keselamatan', 'APD diserahkan', 'Kontrak ditandatangani', 'BPJS terdaftar', 'Data pribadi lengkap'];
+
+/** Tanggal dari teks ISO (2026-11-24...), objek Date, atau nomor seri Excel. Mengembalikan Date atau null. */
+export function bacaTanggal(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000));
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v).trim());
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Karyawan aktif yang masuk dalam `hari` hari terakhir, terbaru dulu. */
+export function karyawanBaru(rows, hari = 90, sekarang = new Date()) {
+  const batas = new Date(sekarang.getFullYear(), sekarang.getMonth(), sekarang.getDate() - hari);
+  return (rows || []).filter(r => r.module === 'Data_Karyawan').map(r => {
+    const d = r.data || {};
+    return { amodi: String(d.AMODI ?? d.Amodi ?? '').trim(), nama: d.Nama || '', jabatan: d.Jabatan || '', masuk: bacaTanggal(d['Tanggal Masuk']), resign: String(d['Tanggal Resign'] ?? '').trim() !== '' };
+  }).filter(x => x.amodi && !x.resign && x.masuk && x.masuk >= batas && x.masuk <= new Date(sekarang.getFullYear(), sekarang.getMonth(), sekarang.getDate() + 30))
+    .sort((a, b) => b.masuk - a.masuk);
+}
