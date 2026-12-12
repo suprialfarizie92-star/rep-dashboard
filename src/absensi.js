@@ -37,7 +37,7 @@ export const GRUP = [
   { id: 'adm', bagian: 'ADMINT', nama: 'Adm Produksi', test: /^admint$|adm produksi|admint production/, plan: 1, shift: 'NON SHIFT' },
   { id: 'plan', bagian: 'PLANNER', nama: 'Planner', test: /^planner/, plan: 1, shift: 'NON SHIFT' },
   { id: 'log', bagian: 'LOGISTIC', nama: 'Logistic', test: /^logistic/, plan: 1, shift: 'NON SHIFT' },
-  { id: 'chief', bagian: 'PLANT', nama: 'Chief Mechanic', test: /chief|(supervisor|spv) maint/, plan: 1, shift: '2 SHIFT' }, // di Database Manpower jabatan ini bernama Supervisor Maintenance
+  { id: 'chief', bagian: 'PLANT', nama: 'Chief Mechanic', test: /chief|(supervisor|spv) maint/, plan: 1, shift: 'NON SHIFT' }, // di Database Manpower jabatan ini bernama Supervisor Maintenance
   { id: 'glm', bagian: 'PLANT', nama: 'GL Maintenance', test: /gl\.? ?(maint|plant)|group leader plant/, plan: 2, shift: '2 SHIFT' },
   { id: 'plant', bagian: 'PLANT', nama: 'Mechanic, Tyreman, Helper Mechanic, Welder', test: /welder|mechanic|mekanik|helper|tyre/, plan: 21, shift: '2 SHIFT' },
   { id: 'spv', bagian: 'PRODUKSI', nama: 'SPV Produksi', test: /supervisor|spv/, plan: 1, shift: 'NON SHIFT', opsional: true }, // tampil otomatis begitu ada orangnya
