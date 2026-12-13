@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { deleteRec, saveRec } from './LaporanShe.jsx';
 import { supabase } from './supabase';
 import { kompres } from './LaporanTahap4.jsx';
+import { buatExcelSS, muatCetakan } from './ssXlsx.js';
 import { KATEGORI, KRITERIA, MOD_SS, PENILAI, PERBAIKAN, daftarSS, kunciSS, listFoto, ssBaru, totalPenilai } from './ss.js';
 import './dashboard.css';
 import './slss.css';
@@ -81,6 +82,29 @@ export default function Ss({ data, loading, canWrite, onRefresh, onNotice }) {
     </div>
   );
 
+  // Excel dengan tata letak sama persis dengan form asli (MSD/F-024): satu sheet per ide, foto ikut tertanam.
+  const unduhForm = async daftar => {
+    if (!daftar.length) return;
+    setStatus('Menyiapkan Excel format F-024...');
+    try {
+      const JSZip = (await import('jszip')).default;
+      const tpl = await muatCetakan(JSZip);
+      const ambil = async u => {
+        const id = (/\/file\/d\/([\w-]+)/.exec(u) || /[?&]id=([\w-]+)/.exec(u) || [])[1];
+        if (!id) return null;
+        const { data: b, error } = await supabase.functions.invoke('ambil-foto-drive', { body: { id, modul: MOD_SS } });
+        if (error || !(b instanceof Blob)) return null;
+        return new Uint8Array(await b.arrayBuffer());
+      };
+      const bytes = await buatExcelSS(JSZip, daftar, tpl, ambil);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = daftar.length === 1 ? `SS_${String(daftar[0].NoIde || 'ide').replace(/[^\w-]+/g, '_')}.xlsx` : `Suggestion_System${bulan ? `_${bulan}` : ''}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      setStatus('Excel F-024 terunduh.');
+    } catch (err) { setStatus(`Gagal membuat Excel: ${err.message}`); window.alert(`Gagal membuat Excel: ${err.message}`); }
+  };
+
   const unduh = () => {
     const wb = XLSX.utils.book_new();
     const rows = tampil.map(r => ({ 'No Ide': r.NoIde, 'Tanggal usulan': r.TglUsulan, Judul: r.Judul, Pembuat: r.Pembuat, NRP: r.NRP, Dept: r.Dept, Kategori: (r.Kategori || []).join(', '), Lokasi: r.Lokasi, 'Jenis perbaikan': (r.Perbaikan || []).join(', '), Masalah: r.Masalah, 'Ide yang diajukan': r.Ide, 'Proses / cara penggunaan': r.Proses, Manfaat: r.Manfaat, 'Foto sebelum': listFoto(r.FotoSebelum).join(' '), 'Foto sesudah': listFoto(r.FotoSesudah).join(' '), 'Persetujuan GL': (r.Atasan?.gl?.status || ''), 'Persetujuan Section Head': (r.Atasan?.sh?.status || ''), 'Persetujuan Dept Head': (r.Atasan?.dh?.status || ''), 'Total nilai': r.TotalNilai, Klas: r.Klas, 'Hadiah (Rp)': r.Hadiah }));
@@ -146,6 +170,7 @@ export default function Ss({ data, loading, canWrite, onRefresh, onNotice }) {
           <div className="sl-aksi">
             {canWrite && <button type="button" className="btn amber mini" disabled={simpan} onClick={simpanSS}>{simpan ? 'Menyimpan...' : 'Simpan'}</button>}
             <button type="button" className="btn light mini" onClick={() => setEdit(null)}>{canWrite ? 'Batal' : 'Tutup'}</button>
+            {edit.row_index && <button type="button" className="btn light mini" onClick={() => unduhForm([{ ...edit.d }])}>Unduh Excel (format F-024)</button>}
             {canWrite && edit.row_index && <button type="button" className="btn light mini" onClick={hapus}>Hapus</button>}
           </div>
         </section>
@@ -160,7 +185,9 @@ export default function Ss({ data, loading, canWrite, onRefresh, onNotice }) {
         <div className="sl-bar">
           <label className="sl-f">Bulan usulan<select value={bulan} onChange={e => setBulan(e.target.value)}><option value="">Semua</option>{bulanAda.map(b => <option key={b} value={b}>{b}</option>)}</select></label>
           {canWrite && <button type="button" className="btn amber mini" onClick={baru}>+ Ide baru</button>}
-          {!!tampil.length && <button type="button" className="btn light mini" onClick={unduh}>Unduh Excel</button>}
+          {!!tampil.length && <button type="button" className="btn light mini" onClick={() => unduhForm([...tampil].reverse())}>Unduh Excel (format F-024)</button>}
+          {!!tampil.length && <button type="button" className="btn light mini" onClick={unduh}>Unduh rekap daftar</button>}
+          {status && <span className="subtle">{status}</span>}
         </div>
         <div className="ss-list">
           {loading && !semua.length ? <p className="subtle">Memuat...</p> : !tampil.length ? <section className="panel tr-panel ss-item"><span className="subtle">Belum ada ide.</span></section> : tampil.map(r => (
