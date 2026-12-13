@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx';
 import Icon from './Icon.jsx';
 import { deleteRec, saveRec } from './LaporanShe.jsx';
-import { AREA, MINGGU, MOD_KF, areaNA, daftarLaporan, hitung, kosong, kunciBaris, labelPeriode, periodeSekarang, tautanFoto, temuan } from './kondisiFisik.js';
+import { supabase } from './supabase';
+import { kompres } from './LaporanTahap4.jsx';
+import { AREA, MINGGU, MOD_KF, areaNA, daftarFoto, daftarLaporan, hitung, kosong, kunciBaris, labelPeriode, periodeSekarang, tautanFoto, temuan } from './kondisiFisik.js';
 import './dashboard.css';
 import './kondisiFisik.css';
 
@@ -18,6 +20,7 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
   const [draft, setDraft] = useState(null);
   const [status, setStatus] = useState('');
   const [buka, setBuka] = useState({});
+  const [unggahArea, setUnggahArea] = useState(null); // area yang fotonya sedang diunggah
   const [lokal, setLokal] = useState({}); // laporan yang baru disimpan, ditampilkan sebelum data dimuat ulang
 
   const dirty = useRef(false);
@@ -91,6 +94,33 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
   const setNA = (a, v) => ubah(c => ({ ...c, NA: { ...c.NA, [a.no]: v } }));
   const setCatatan = (key, v) => ubah(c => ({ ...c, Catatan: { ...c.Catatan, [key]: v } }));
   const setFoto = (no, v) => ubah(c => ({ ...c, Foto: { ...c.Foto, [no]: v } }));
+  const tambahFoto = (no, url) => ubah(c => ({ ...c, Foto: { ...c.Foto, [no]: [...daftarFoto((c.Foto || {})[no]), url] } }));
+  const hapusFoto = (no, url) => { if (window.confirm('Lepas foto ini dari laporan? Berkasnya tetap ada di Google Drive.')) ubah(c => ({ ...c, Foto: { ...c.Foto, [no]: daftarFoto((c.Foto || {})[no]).filter(x => x !== url) } })); };
+  // Unggah foto (kamera atau galeri/disk) ke Google Drive lewat fungsi server.
+  const unggahFoto = async (a, files) => {
+    if (!files.length) return;
+    setUnggahArea(a.no);
+    let ok = 0;
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        setStatus(`Mengunggah foto ${i + 1} dari ${files.length}...`);
+        const blob = await kompres(files[i], 1600, 0.8);
+        const fd = new FormData();
+        fd.append('file', blob, 'foto.jpg');
+        fd.append('nama', `KF ${periode} M${minggu} Area${a.no} ${Date.now()}.jpg`);
+        const { data: d, error } = await supabase.functions.invoke('upload-foto-drive', { body: fd });
+        if (error) {
+          let pesan = error.message;
+          try { const j = await error.context.json(); if (j?.error) pesan = j.error; } catch (e) { /* pakai pesan bawaan */ }
+          throw new Error(pesan);
+        }
+        if (!d?.url) throw new Error(d?.error || 'Drive tidak mengembalikan tautan.');
+        tambahFoto(a.no, d.url); ok += 1;
+      }
+      setStatus(`${ok} foto terunggah ke Google Drive`);
+    } catch (err) { setStatus(`Gagal unggah: ${err.message}`); if (ok) onNotice?.(`${ok} foto terunggah sebelum gagal.`); window.alert(`Gagal mengunggah foto: ${err.message}`); }
+    finally { setUnggahArea(null); }
+  };
   const semuaV = () => { if (window.confirm('Tandai semua butir di area yang aktif sebagai V (comply)?')) ubah(c => ({ ...c, Hasil: { ...c.Hasil, ...Object.fromEntries(AREA.filter(a => !areaNA(c, a)).flatMap(a => a.item.map(it => [it.key, 'V']))) } })); };
 
   // Rekap bulan: skor tiap minggu pada periode terpilih.
@@ -107,7 +137,7 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rek), 'Rekap');
     mingguPeriode.filter(x => x.r).forEach(({ w, r }) => {
       const rows = [];
-      AREA.forEach(a => a.item.forEach(it => rows.push({ No: a.no, Area: a.nama, Butir: it.i + 1, Parameter: it.teks, Status: areaNA(r, a) ? 'N/A' : (r.Hasil || {})[it.key] || '', Catatan: (r.Catatan || {})[it.key] || '', 'Tautan foto': (r.Foto || {})[a.no] || '' })));
+      AREA.forEach(a => a.item.forEach(it => rows.push({ No: a.no, Area: a.nama, Butir: it.i + 1, Parameter: it.teks, Status: areaNA(r, a) ? 'N/A' : (r.Hasil || {})[it.key] || '', Catatan: (r.Catatan || {})[it.key] || '', 'Tautan foto': daftarFoto((r.Foto || {})[a.no]).join(' ') })));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), `Minggu ${w}`);
     });
     XLSX.writeFile(wb, `Kondisi_Fisik_${labelPeriode(periode).replace(/\s+/g, '_')}.xlsx`);
@@ -206,7 +236,7 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
                       <td><strong>{t.area.no}. {t.area.nama}</strong></td>
                       <td>{t.it.teks}</td>
                       <td>{canWrite ? <textarea className="kf-cat" rows="2" value={t.catatan} onChange={e => setCatatan(t.it.key, e.target.value)} placeholder="Deviasi, PIC, target perbaikan" /> : (t.catatan || '—')}</td>
-                      <td>{tautanFoto(t.foto) ? <a className="foto-badge" href={tautanFoto(t.foto)} target="_blank" rel="noopener noreferrer">Buka foto</a> : '—'}</td>
+                      <td>{t.foto.length ? t.foto.map((u, i) => <a key={u} className="foto-badge" style={{ marginRight: 6 }} href={u} target="_blank" rel="noopener noreferrer">Foto {i + 1}</a>) : '—'}</td>
                     </tr>))}</tbody>
                 </table>
               </div>
@@ -252,10 +282,23 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
                         </div>
                       );
                     })}
-                    <label className="kf-foto"><span>Tautan foto temuan area ini (Google Drive)</span>
-                      <input type="url" disabled={!canWrite} value={(draft.Foto || {})[a.no] || ''} onChange={e => setFoto(a.no, e.target.value)} placeholder="https://drive.google.com/..." />
-                      {tautanFoto((draft.Foto || {})[a.no]) && <a className="foto-badge" href={tautanFoto(draft.Foto[a.no])} target="_blank" rel="noopener noreferrer">Buka</a>}
-                    </label>
+                    <div className="kf-foto">
+                      <span>Foto temuan area ini (tersimpan di Google Drive)</span>
+                      <div className="kf-foto-baris">
+                        {daftarFoto((draft.Foto || {})[a.no]).map((u, i) => (
+                          <span key={u} className="kf-foto-chip"><a className="foto-badge" href={u} target="_blank" rel="noopener noreferrer">Foto {i + 1}</a>{canWrite && <button type="button" aria-label={`Lepas foto ${i + 1}`} onClick={() => hapusFoto(a.no, u)}>×</button>}</span>
+                        ))}
+                        {canWrite && <>
+                          <label className="btn light mini kf-up"><Icon name="upload" size={14} /> {unggahArea === a.no ? 'Mengunggah...' : 'Ambil foto'}
+                            <input type="file" accept="image/*" capture="environment" hidden disabled={unggahArea !== null} onChange={e => { const f = [...e.target.files]; e.target.value = ''; unggahFoto(a, f); }} />
+                          </label>
+                          <label className="btn light mini kf-up"><Icon name="upload" size={14} /> Pilih dari galeri / disk
+                            <input type="file" accept="image/*" multiple hidden disabled={unggahArea !== null} onChange={e => { const f = [...e.target.files]; e.target.value = ''; unggahFoto(a, f); }} />
+                          </label>
+                          <button type="button" className="btn light mini" onClick={() => { const v = window.prompt('Tempel tautan foto (https://...)'); if (v && tautanFoto(v)) tambahFoto(a.no, tautanFoto(v)); else if (v) window.alert('Tautan harus diawali https://'); }}>Tempel tautan</button>
+                        </>}
+                      </div>
+                    </div>
                   </div>
                 )}
               </section>

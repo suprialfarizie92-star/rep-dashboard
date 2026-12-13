@@ -25,3 +25,8 @@
 .kf-cat { width:100%; min-width:200px; resize:vertical; }
 .kf-foto { margin-top:10px; max-width:560px; }
 @media (max-width:640px){ .kf-head { flex-wrap:wrap; padding-right:10px; } .kf-butir { align-items:flex-start; } }
+
+.kf-foto-baris { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.kf-foto-chip { display:inline-flex; align-items:center; gap:4px; padding:3px 4px 3px 8px; border:1px solid var(--line); border-radius:8px; }
+.kf-foto-chip button { border:0; background:none; color:var(--text-2); cursor:pointer; font-size:1rem; line-height:1; padding:0 4px; }
+.kf-up { cursor:pointer; }

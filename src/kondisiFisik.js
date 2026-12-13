@@ -84,7 +84,7 @@ export function hitung(rec) {
 /** Semua butir X (temuan) dari satu laporan. */
 export function temuan(rec) {
   const H = rec?.Hasil || {}; const out = [];
-  AREA.forEach(a => { if (areaNA(rec, a)) return; a.item.forEach(it => { if (H[it.key] === 'X') out.push({ area: a, it, catatan: (rec.Catatan || {})[it.key] || '', foto: (rec.Foto || {})[a.no] || '' }); }); });
+  AREA.forEach(a => { if (areaNA(rec, a)) return; a.item.forEach(it => { if (H[it.key] === 'X') out.push({ area: a, it, catatan: (rec.Catatan || {})[it.key] || '', foto: daftarFoto((rec.Foto || {})[a.no]) }); }); });
   return out;
 }
 
@@ -96,3 +96,5 @@ export function daftarLaporan(data) {
 
 /** Hanya tautan http/https yang diterima. */
 export const tautanFoto = v => { const s = String(v ?? '').trim(); return /^https?:\/\/\S+$/i.test(s) ? s : ''; };
+/** Foto per area: dulu satu tautan (teks), sekarang daftar tautan. Keduanya dibaca. */
+export const daftarFoto = v => (Array.isArray(v) ? v : [v]).map(tautanFoto).filter(Boolean);
