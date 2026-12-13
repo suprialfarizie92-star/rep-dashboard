@@ -126,7 +126,19 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
   // Rekap bulan: skor tiap minggu pada periode terpilih.
   const mingguPeriode = useMemo(() => MINGGU.map(w => { const r = semua.find(x => x.row_index === kunciBaris(periode, w)); return { w, r, h: r ? hitung(r) : null }; }), [semua, periode]);
 
-  const unduh = () => {
+  const namaDasar = `Kondisi_Fisik_${labelPeriode(periode).replace(/\s+/g, '_')}`;
+  const idDrive = u => (/\/file\/d\/([\w-]+)/.exec(u) || /[?&]id=([\w-]+)/.exec(u) || [])[1] || '';
+  const bersih = t => String(t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+  // Semua foto laporan periode ini: satu entri per foto, lengkap dengan jalur di dalam ZIP.
+  const daftarBerkas = () => {
+    const out = [];
+    mingguPeriode.filter(x => x.r).forEach(({ w, r }) => AREA.forEach(a => {
+      if (areaNA(r, a)) return;
+      daftarFoto((r.Foto || {})[a.no]).forEach((url, i) => out.push({ w, a, i, url, path: `Foto/Minggu ${w}/Area ${String(a.no).padStart(2, '0')} ${bersih(a.nama)}/Foto ${i + 1}.jpg` }));
+    }));
+    return out;
+  };
+  const bangunBuku = berkas => {
     const wb = XLSX.utils.book_new();
     const rek = AREA.map(a => {
       const o = { No: a.no, Area: a.nama };
@@ -140,7 +152,42 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
       AREA.forEach(a => a.item.forEach(it => rows.push({ No: a.no, Area: a.nama, Butir: it.i + 1, Parameter: it.teks, Status: areaNA(r, a) ? 'N/A' : (r.Hasil || {})[it.key] || '', Catatan: (r.Catatan || {})[it.key] || '', 'Tautan foto': daftarFoto((r.Foto || {})[a.no]).join(' ') })));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), `Minggu ${w}`);
     });
-    XLSX.writeFile(wb, `Kondisi_Fisik_${labelPeriode(periode).replace(/\s+/g, '_')}.xlsx`);
+    if (berkas) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(berkas.map(b => ({ Minggu: b.w, Area: `${b.a.no}. ${b.a.nama}`, Foto: b.i + 1, 'Berkas di ZIP': b.ok ? b.path : '', Status: b.ok ? 'Ada' : `Tidak terunduh: ${b.err}`, 'Tautan Drive': b.url }))), 'Daftar foto');
+    return wb;
+  };
+  const unduh = () => XLSX.writeFile(bangunBuku(null), `${namaDasar}.xlsx`);
+
+  // Paket ZIP: Excel + semua foto temuan periode ini (diambil dari Google Drive lewat fungsi server).
+  const [paket, setPaket] = useState('');
+  const unduhPaket = async () => {
+    const berkas = daftarBerkas();
+    if (!berkas.length) { window.alert('Belum ada foto di laporan periode ini. Yang diunduh hanya Excel.'); unduh(); return; }
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = new JSZip();
+      for (let n = 0; n < berkas.length; n += 1) {
+        const b = berkas[n];
+        setPaket(`Mengambil foto ${n + 1} dari ${berkas.length}...`);
+        const id = idDrive(b.url);
+        if (!id) { b.ok = false; b.err = 'tautan bukan berkas Drive'; continue; }
+        const { data: blob, error } = await supabase.functions.invoke('ambil-foto-drive', { body: { id } });
+        if (error || !(blob instanceof Blob)) {
+          let pesan = error ? error.message : 'respons tidak valid';
+          try { const j = await error.context.json(); if (j?.error) pesan = j.error; } catch (e) { /* pakai pesan bawaan */ }
+          b.ok = false; b.err = pesan; continue;
+        }
+        zip.file(b.path, blob); b.ok = true;
+      }
+      setPaket('Menyusun ZIP...');
+      zip.file(`${namaDasar}.xlsx`, XLSX.write(bangunBuku(berkas), { type: 'array', bookType: 'xlsx' }));
+      const hasilZip = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(hasilZip); a.download = `${namaDasar}_dengan_foto.zip`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      const gagal = berkas.filter(b => !b.ok).length;
+      setPaket('');
+      setStatus(gagal ? `ZIP selesai, ${gagal} foto tidak terunduh (lihat sheet Daftar foto)` : `ZIP selesai: ${berkas.length} foto`);
+    } catch (err) { setPaket(''); window.alert(`Gagal menyusun ZIP: ${err.message}`); }
   };
 
   const ringkas = hasil && (
@@ -162,6 +209,7 @@ export default function KondisiFisik({ data, loading, canWrite, onRefresh, onNot
         </div>
         <div className="dash-filters">
           <button type="button" className="btn light" onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>
+          <button type="button" className="btn light" disabled={!!paket} onClick={unduhPaket}><Icon name="download" size={15} /> {paket || 'Unduh Excel + foto (ZIP)'}</button>
           <button type="button" className="btn light" onClick={onRefresh}><Icon name="refresh" size={15} /> Perbarui</button>
         </div>
       </div>
