@@ -1,0 +1,31 @@
+.sl-wrap { display:grid; gap:12px; }
+.sl-bar { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+.sl-tw { overflow-x:auto; padding:0; }
+.sl-tw table td, .sl-tw table th { white-space:nowrap; }
+.sl-edit { display:grid; gap:12px; padding:14px; }
+.sl-edit h3, .ss-form h3 { margin:0; font:700 .9375rem Manrope,sans-serif; color:var(--text); }
+.sl-grid, .ss-grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
+.sl-f, .ss-f { display:grid; gap:3px; font-size:.6875rem; color:var(--text-2); }
+.sl-f input, .sl-f select, .sl-f textarea, .ss-f input, .ss-f select, .ss-f textarea, .sl-mg input { padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:.8125rem; width:100%; box-sizing:border-box; }
+.ss-f textarea, .sl-f textarea { resize:vertical; min-height:64px; }
+.ss-wide { grid-column:1/-1; }
+.sl-mg { width:100%; border-collapse:collapse; font-size:.8125rem; }
+.sl-mg th, .sl-mg td { padding:5px 6px; text-align:left; border-bottom:1px dashed var(--line); }
+.sl-mg input { max-width:90px; }
+.sl-lv { font-weight:800; }
+.sl-lv[data-l="LEVEL 1"] { color:var(--red,#dc2626); }
+.sl-lv[data-l="LEVEL 2"] { color:var(--amber,#d97706); }
+.sl-lv[data-l="LEVEL 3"] { color:var(--green,#16a34a); }
+.sl-aksi { display:flex; gap:8px; flex-wrap:wrap; }
+.ss-list { display:grid; gap:8px; }
+.ss-item { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 14px; }
+.ss-item h4 { margin:0; font:700 .875rem Manrope,sans-serif; color:var(--text); }
+.ss-form { display:grid; gap:14px; padding:14px; }
+.ss-chk { display:flex; gap:12px; flex-wrap:wrap; font-size:.8125rem; color:var(--text); }
+.ss-chk label { display:flex; gap:5px; align-items:center; cursor:pointer; }
+.ss-foto { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.ss-nilai { width:100%; border-collapse:collapse; font-size:.8125rem; }
+.ss-nilai th, .ss-nilai td { padding:5px 6px; border-bottom:1px dashed var(--line); text-align:left; }
+.ss-nilai input { padding:5px 7px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; width:70px; }
+.ss-nilai input.k { width:100%; min-width:140px; }
+.ss-fs { border:0; padding:0; margin:0; min-width:0; display:grid; gap:14px; }

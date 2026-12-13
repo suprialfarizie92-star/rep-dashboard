@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import Laporan from './Laporan.jsx';
 import KondisiFisik from './KondisiFisik.jsx';
+import SlReport from './SlReport.jsx';
+import Ss from './Ss.jsx';
 
 // Induk menu SHE Reports: satu halaman dengan beberapa bagian (tab).
 const BAGIAN = [
@@ -10,21 +12,9 @@ const BAGIAN = [
   ['ss', 'SS (Suggestion System)']
 ];
 
-function Segera({ judul }) {
-  return (
-    <div className="page-content dash">
-      <div className="dash-top"><div><h1>{judul}</h1></div></div>
-      <section className="panel tr-panel kf-kosong">
-        <h3>Bagian ini sudah disiapkan, isinya menyusul</h3>
-        <p className="subtle">Kirim contoh file kerjanya (Excel atau screenshot) supaya bisa dibuatkan formnya.</p>
-      </section>
-    </div>
-  );
-}
-
-export default function SheReports({ laporan, fisik }) {
+export default function SheReports({ laporan, fisik, sl, ss }) {
   const [bagian, setBagian] = useState('bulanan');
-  const tampil = BAGIAN.filter(([k]) => k !== 'fisik' || fisik.bolehLihat);
+  const tampil = BAGIAN.filter(([k]) => k === 'bulanan' || (k === 'fisik' && fisik.bolehLihat) || (k === 'sl' && sl.bolehLihat) || (k === 'ss' && ss.bolehLihat));
   return (
     <>
       <div className="page-content dash" style={{ paddingBottom: 0 }}>
@@ -35,8 +25,8 @@ export default function SheReports({ laporan, fisik }) {
       </div>
       {bagian === 'bulanan' && <Laporan {...laporan} />}
       {bagian === 'fisik' && <KondisiFisik {...fisik.props} />}
-      {bagian === 'sl' && <Segera judul="SL Report" />}
-      {bagian === 'ss' && <Segera judul="SS (Suggestion System)" />}
+      {bagian === 'sl' && <SlReport {...sl} />}
+      {bagian === 'ss' && <Ss {...ss} />}
     </>
   );
 }

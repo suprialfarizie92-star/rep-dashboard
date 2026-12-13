@@ -5,6 +5,8 @@ export const MODULES = [
   ['Data_Absensi', 'Absensi Harian', 'attendance'],
   ['Data_Dokumen', 'Dokumen Karyawan', 'certificate'],
   ['Data_KondisiFisik', 'Kondisi Fisik Subkon', 'audit'],
+  ['Data_SL', 'SL Report', 'audit'],
+  ['Data_SS', 'Suggestion System', 'audit'],
   ['Data_Resign', 'Data Resign', 'exit'],
   ['REKAP_SP', 'Pembinaan / SP', 'discipline'],
   ['TNA_Plan', 'TNA Plan', 'training'],
