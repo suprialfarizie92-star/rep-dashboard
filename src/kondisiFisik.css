@@ -1,0 +1,27 @@
+.kf-periode { display:grid; gap:2px; font-size:.6875rem; color:var(--text-2); }
+.kf-periode select, .kf-periode input { padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; }
+.kf-kosong { padding:28px 20px; text-align:center; display:grid; gap:14px; justify-items:center; }
+.kf-kosong h3 { margin:0; font:700 .9375rem Manrope,sans-serif; color:var(--text); }
+.kf-aksi { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.kf-meta { display:flex; gap:14px; flex-wrap:wrap; padding:12px 14px; margin-bottom:10px; }
+.kf-meta label, .kf-foto { display:grid; gap:3px; font-size:.6875rem; color:var(--text-2); }
+.kf-meta input, .kf-foto input, .kf-cat, .kf-cat-in { padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; }
+.kf-area { margin-bottom:8px; padding:0; }
+.kf-area.na { opacity:.65; }
+.kf-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 14px 0 0; }
+.kf-judul { flex:1; display:flex; align-items:center; gap:10px; flex-wrap:wrap; text-align:left; padding:12px 14px; background:none; border:0; color:var(--text); font:inherit; cursor:pointer; }
+.kf-no { display:inline-grid; place-items:center; min-width:26px; height:26px; border-radius:8px; background:var(--surface-2, var(--line)); font:800 .75rem Manrope,sans-serif; }
+.kf-na { display:flex; gap:6px; align-items:center; font-size:.75rem; color:var(--text-2); cursor:pointer; }
+.kf-isi { display:grid; gap:2px; padding:4px 14px 14px; border-top:1px solid var(--line); }
+.kf-isi > .btn { justify-self:start; margin:8px 0 4px; }
+.kf-butir { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; border-bottom:1px dashed var(--line); }
+.kf-teks { flex:1 1 320px; font-size:.8125rem; line-height:1.45; color:var(--text); }
+.kf-teks small { color:var(--text-2); }
+.kf-urut { display:inline-block; min-width:22px; color:var(--text-2); font-weight:700; }
+.kf-vx button { min-width:40px; font-weight:800; }
+.kf-vx .kf-v[aria-pressed="true"] { background:var(--green, #16a34a); color:#fff; }
+.kf-vx .kf-x[aria-pressed="true"] { background:var(--red, #dc2626); color:#fff; }
+.kf-cat-in { flex:1 1 240px; }
+.kf-cat { width:100%; min-width:200px; resize:vertical; }
+.kf-foto { margin-top:10px; max-width:560px; }
+@media (max-width:640px){ .kf-head { flex-wrap:wrap; padding-right:10px; } .kf-butir { align-items:flex-start; } }

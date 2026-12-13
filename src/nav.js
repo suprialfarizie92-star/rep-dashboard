@@ -30,7 +30,7 @@ export const NAV = [
   { id: 'absensi', label: 'Absensi Harian', icon: 'attendance', modules: ['Absensi'], perms: ['Data_Absensi'] },
   { id: 'dokumen', label: 'Dokumen Karyawan', icon: 'certificate', modules: ['Dokumen'], perms: ['Data_Dokumen'] },
   { id: 'analisis', label: 'Analisis', icon: 'chart', modules: ['Analisis'], perms: ['Data_Karyawan'] },
-  { id: 'laporan', label: 'Laporan SHE', icon: 'report', modules: ['Laporan'], perms: ['Data_Karyawan'] },
+  { id: 'laporan', label: 'SHE Reports', icon: 'report', modules: ['Laporan'], perms: ['Data_Karyawan'] },
   { id: 'smkp', label: 'SMKP', icon: 'audit', modules: ['SMKP_Elemen'], perms: ['SMKP_Elemen'] },
   { id: 'input', label: 'Input data', icon: 'plus', modules: [] } // khusus admin: impor Excel
 ];

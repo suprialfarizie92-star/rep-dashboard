@@ -238,7 +238,7 @@ export default function Laporan({ data, loading, canPrivate, canWrite, canHealth
     <div className="page-content dash lap">
       <div className="dash-top">
         <div>
-          <h1>Laporan SHE</h1>
+          <h1>Laporan Bulanan</h1>
           <p className="subtle">Bagian laporan bulanan SHE yang datanya sudah ada di dashboard. Per {fd(L.asOf)}.</p>
         </div>
         <div className="dash-filters">
