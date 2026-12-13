@@ -28,6 +28,7 @@ const PETA = {
   dokumen: { data: ['Data_Dokumen'], lihat: ['Data_Karyawan'] },
   analisis: { data: [], lihat: ['Data_Karyawan', 'Data_Resign', 'Data_Kontrak', 'Data_Kompetensi', 'Data_Unit', 'Data_LV & Bus', 'Data_PICA', 'TNA_Plan', 'TNA_Realisasi', 'SMKP_Temuan', 'SHE_MOM'] },
   laporan: { data: [...SHE, 'Data_KondisiFisik', 'Data_SL', 'Data_SS'], lihat: ['Data_Karyawan'] },
+  spip: { data: ['Data_SPIP'] },
   smkp: { data: ['SMKP_Elemen', 'SMKP_Item', 'SMKP_Temuan'] },
   input: { data: ['Data_Karyawan'], hanyaUbah: true } // tambah karyawan baru: perlu izin ubah Data Karyawan
 };

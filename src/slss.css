@@ -29,3 +29,15 @@
 .ss-nilai input { padding:5px 7px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; width:70px; }
 .ss-nilai input.k { width:100%; min-width:140px; }
 .ss-fs { border:0; padding:0; margin:0; min-width:0; display:grid; gap:14px; }
+.sp-cards { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
+.sp-card { padding:12px 14px; border-radius:8px; border:1px solid var(--line); background:var(--surface); cursor:pointer; text-align:left; font:inherit; color:var(--text); }
+.sp-card b { display:block; font:800 1.4rem Manrope,sans-serif; }
+.sp-card small { color:var(--text-2); }
+.sp-card[aria-pressed="true"] { outline:2px solid var(--amber, #d97706); }
+.sp-card[data-n="red"] b { color:var(--red,#dc2626); } .sp-card[data-n="amber"] b { color:var(--amber,#d97706); } .sp-card[data-n="green"] b { color:var(--green,#16a34a); }
+.sp-chips { display:flex; gap:6px; flex-wrap:wrap; }
+.sp-chips button { padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:.75rem; cursor:pointer; }
+.sp-chips button[aria-pressed="true"] { background:var(--amber,#d97706); color:#fff; border-color:transparent; }
+.sp-tw { overflow-x:auto; padding:0; }
+.sp-tw td, .sp-tw th { white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis; }
+.sp-hal { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:8px 12px; font-size:.8125rem; }

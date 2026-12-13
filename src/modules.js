@@ -7,6 +7,7 @@ export const MODULES = [
   ['Data_KondisiFisik', 'Kondisi Fisik Subkon', 'audit'],
   ['Data_SL', 'SL Report', 'audit'],
   ['Data_SS', 'Suggestion System', 'audit'],
+  ['Data_SPIP', 'SPIP', 'audit'],
   ['Data_Resign', 'Data Resign', 'exit'],
   ['REKAP_SP', 'Pembinaan / SP', 'discipline'],
   ['TNA_Plan', 'TNA Plan', 'training'],

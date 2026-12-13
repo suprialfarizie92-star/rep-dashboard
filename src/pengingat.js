@@ -1,3 +1,4 @@
+import { MOD_SPIP, sisaHari as sisaSpip } from './spip.js';
 import { DAY, daysLeft, isLicense, isResigned, licenseDocs, resignedChecker, today, val } from './utils.js';
 
 // Pengingat masa berlaku: lisensi, kontrak (Akhir Kontrak), dan kompetensi di luar lisensi.
@@ -41,11 +42,16 @@ export function hitungPengingat(data, hari = 30) {
   });
   kendaraan.sort(urut);
 
+  // SPIP: sertifikasi/kalibrasi yang akan atau sudah expired.
+  const spip = data.filter(x => x.module === MOD_SPIP).map(x => { const r = x.data || {}; return { id: `s-${x.row_index}`, nama: [r.Nama, r.Kode].filter(Boolean).join(' • ') || '—', detail: r.Kelompok || 'SPIP', left: sisaSpip(r.Expired) }; })
+    .filter(i => i.left !== null && i.left <= hari).sort(urut);
+
   const grup = [
     { key: 'Lisensi', judul: 'Lisensi', menu: 'Lisensi', items: lisensi },
     { key: 'Kontrak', judul: 'Kontrak karyawan', menu: 'Data_Kontrak', items: kontrak },
     { key: 'Kompetensi', judul: 'Kompetensi', menu: 'Data_Kompetensi', items: kompetensi },
-    { key: 'Kendaraan', judul: 'Kendaraan dan unit', menu: 'Data_LV & Bus', items: kendaraan }
+    { key: 'Kendaraan', judul: 'Kendaraan dan unit', menu: 'Data_LV & Bus', items: kendaraan },
+    { key: 'SPIP', judul: 'SPIP', menu: 'SPIP', items: spip }
   ].map(g => ({ ...g, lewat: g.items.filter(i => i.left < 0).length, segera: g.items.filter(i => i.left >= 0).length }));
   return { grup, segera: grup.reduce((s, g) => s + g.segera, 0), lewat: grup.reduce((s, g) => s + g.lewat, 0), DAY };
 }

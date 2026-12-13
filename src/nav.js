@@ -31,6 +31,7 @@ export const NAV = [
   { id: 'dokumen', label: 'Dokumen Karyawan', icon: 'certificate', modules: ['Dokumen'], perms: ['Data_Dokumen'] },
   { id: 'analisis', label: 'Analisis', icon: 'chart', modules: ['Analisis'], perms: ['Data_Karyawan'] },
   { id: 'laporan', label: 'SHE Reports', icon: 'report', modules: ['Laporan'], perms: ['Data_Karyawan'] },
+  { id: 'spip', label: 'SPIP', icon: 'audit', modules: ['SPIP'], perms: ['Data_SPIP'] },
   { id: 'smkp', label: 'SMKP', icon: 'audit', modules: ['SMKP_Elemen'], perms: ['SMKP_Elemen'] },
   { id: 'input', label: 'Input data', icon: 'plus', modules: [] } // khusus admin: impor Excel
 ];

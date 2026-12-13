@@ -1,0 +1,192 @@
+import React, { useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
+import { deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
+import { supabase } from './supabase';
+import { kompres } from './LaporanTahap4.jsx';
+import { KOLOM, MOD_SPIP, bacaSpip, daftarSpip, kunciButir, labelSisa, sisaHari, statusSpip } from './spip.js';
+import { buatExcelSPIP, muatCetakanSPIP } from './spipXlsx.js';
+import './dashboard.css';
+import './slss.css';
+
+const PER_HAL = 50;
+const NADA = { expired: 'red', segera: 'amber', aman: 'green', tanpa: '' };
+const NAMA_STATUS = { expired: 'Expired', segera: 'Segera expired', aman: 'Aman', tanpa: 'Tanpa tanggal' };
+const links = v => (Array.isArray(v) ? v : [v]).map(x => String(x ?? '').trim()).filter(x => /^https?:\/\/\S+$/i.test(x));
+
+// Daftar Sarana, Prasarana, Instalasi dan Peralatan Pertambangan (SPIP): filter, pengingat expired, foto/dokumen di Google Drive.
+export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNotice }) {
+  const [kel, setKel] = useState('');
+  const [daf, setDaf] = useState('');
+  const [stat, setStat] = useState('');
+  const [q, setQ] = useState('');
+  const [hal, setHal] = useState(1);
+  const [edit, setEdit] = useState(null); // { row_index|null, d }
+  const [busy, setBusy] = useState('');
+  const [status, setStatus] = useState('');
+  const berkas = useRef(null);
+
+  const semua = useMemo(() => daftarSpip(data), [data]);
+  const t = useMemo(() => new Date(), []);
+  const dengan = useMemo(() => semua.map(r => ({ ...r, st: statusSpip(r), sisa: sisaHari(r.Expired) })), [semua]);
+  const kelompok = useMemo(() => { const m = new Map(); dengan.forEach(r => m.set(r.Kelompok, (m.get(r.Kelompok) || 0) + 1)); return [...m.entries()]; }, [dengan]);
+  const hit = s => dengan.filter(r => r.st === s && (!kel || r.Kelompok === kel)).length;
+  const daftarOps = useMemo(() => [...new Set(dengan.filter(r => !kel || r.Kelompok === kel).map(r => r.Daftar).filter(Boolean))], [dengan, kel]);
+  const tampil = useMemo(() => {
+    const k = q.trim().toLowerCase();
+    return dengan.filter(r => (!kel || r.Kelompok === kel) && (!daf || r.Daftar === daf) && (!stat || r.st === stat)
+      && (!k || [r.Nama, r.Spesifikasi, r.Merek, r.Kode, r.Lokasi, r.Daftar, r.TTPYB].some(x => String(x || '').toLowerCase().includes(k))))
+      .sort((a, b) => (stat ? (a.sisa ?? 1e9) - (b.sisa ?? 1e9) : a.row_index - b.row_index));
+  }, [dengan, kel, daf, stat, q]);
+  const halMax = Math.max(1, Math.ceil(tampil.length / PER_HAL));
+  const h = Math.min(hal, halMax);
+  const baris = tampil.slice((h - 1) * PER_HAL, h * PER_HAL);
+
+  const set = (k, v) => setEdit(e => ({ ...e, d: { ...e.d, [k]: v } }));
+  const baru = () => setEdit({ row_index: null, d: { Kelompok: kel || (kelompok[0] || [''])[0] || '', Daftar: daf, ...Object.fromEntries(KOLOM.map(([k]) => [k, ''])), Foto: [], Dokumen: [] } });
+  const buka = r => { const { row_index, st, sisa, ...d } = r; setEdit({ row_index, d: { ...d, Foto: links(d.Foto), Dokumen: links(d.Dokumen) } }); setStatus(''); };
+
+  const simpan = async () => {
+    const d = { ...edit.d };
+    if (!String(d.Nama).trim()) { window.alert('Nama SPIP wajib diisi.'); return; }
+    if (!String(d.Kelompok).trim()) { window.alert('Kelompok wajib diisi.'); return; }
+    const k = edit.row_index || (Math.max(0, ...semua.map(r => r.row_index)) + 1);
+    setBusy('simpan');
+    try { await saveRec(MOD_SPIP, k, d); setEdit(null); onNotice?.('Butir SPIP tersimpan.'); if (onRefresh) await onRefresh(); }
+    catch (err) { window.alert(`Gagal menyimpan: ${err.message}`); } finally { setBusy(''); }
+  };
+  const hapus = async () => {
+    if (!edit.row_index || !window.confirm(`Hapus "${edit.d.Nama} ${edit.d.Kode || ''}" dari daftar SPIP? Berkas di Google Drive tetap ada.`)) return;
+    try { await deleteRec(MOD_SPIP, edit.row_index); setEdit(null); if (onRefresh) await onRefresh(); } catch (err) { window.alert(`Gagal menghapus: ${err.message}`); }
+  };
+
+  // Foto atau dokumen (PDF) ke Google Drive lewat fungsi server.
+  const unggah = async (jenis, files) => {
+    if (!files.length) return;
+    let ok = 0;
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        setStatus(`Mengunggah ${i + 1} dari ${files.length}...`);
+        const f = files[i]; const pdf = f.type === 'application/pdf';
+        const blob = pdf ? f : await kompres(f, 1800, 0.82);
+        const fd = new FormData();
+        fd.append('file', blob, pdf ? 'dokumen.pdf' : 'foto.jpg');
+        fd.append('modul', MOD_SPIP);
+        fd.append('nama', `SPIP ${edit.d.Kode || edit.d.Nama || 'baru'} ${jenis} ${Date.now()}${pdf ? '.pdf' : '.jpg'}`);
+        const { data: d, error } = await supabase.functions.invoke('upload-foto-drive', { body: fd });
+        if (error) { let pesan = error.message; try { const j = await error.context.json(); if (j?.error) pesan = j.error; } catch (e) { /* pesan bawaan */ } throw new Error(pesan); }
+        if (!d?.url) throw new Error(d?.error || 'Drive tidak mengembalikan tautan.');
+        setEdit(e => ({ ...e, d: { ...e.d, [jenis]: [...links(e.d[jenis]), d.url] } })); ok += 1;
+      }
+      setStatus(`${ok} berkas terunggah ke Google Drive. Klik Simpan untuk menyimpan.`);
+    } catch (err) { setStatus(`Gagal unggah: ${err.message}`); window.alert(`Gagal mengunggah: ${err.message}`); }
+  };
+  const tempel = jenis => { const u = window.prompt('Tempel tautan (https://...)'); if (u && /^https?:\/\/\S+$/i.test(u.trim())) setEdit(e => ({ ...e, d: { ...e.d, [jenis]: [...links(e.d[jenis]), u.trim()] } })); };
+  const lepas = (jenis, u) => { if (window.confirm('Lepas berkas ini dari butir? Berkasnya tetap ada di Google Drive.')) setEdit(e => ({ ...e, d: { ...e.d, [jenis]: links(e.d[jenis]).filter(x => x !== u) } })); };
+
+  // Impor dari Excel (khusus admin): mengganti isi daftar, foto/dokumen butir yang sama dipertahankan.
+  const impor = async file => {
+    if (!file) return;
+    setBusy('impor');
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+      const baru2 = bacaSpip(aoa);
+      if (!baru2.length) throw new Error('Tidak ada butir SPIP yang terbaca. Pastikan memakai format Daftar SPIP (judul di baris 4).');
+      if (!window.confirm(`Terbaca ${baru2.length} butir SPIP dari "${file.name}".\nIsi daftar SPIP sekarang (${semua.length} butir) akan diganti. Foto dan dokumen butir yang sama dipertahankan. Lanjutkan?`)) return;
+      const lama = new Map(semua.map(r => [kunciButir(r), r]));
+      const rec = baru2.map((r, i) => { const o = lama.get(kunciButir(r)); return { row_index: i + 1, data: o ? { ...r, Foto: links(o.Foto), Dokumen: links(o.Dokumen) } : r }; });
+      await saveMany(MOD_SPIP, rec);
+      for (const r of semua.filter(x => x.row_index > rec.length)) await deleteRec(MOD_SPIP, r.row_index);
+      onNotice?.(`${rec.length} butir SPIP diimpor.`); if (onRefresh) await onRefresh();
+    } catch (err) { window.alert(`Gagal impor: ${err.message}`); } finally { setBusy(''); if (berkas.current) berkas.current.value = ''; }
+  };
+
+  const unduh = async () => {
+    setBusy('unduh');
+    try {
+      const JSZip = (await import('jszip')).default;
+      const tpl = await muatCetakanSPIP(JSZip);
+      const bytes = await buatExcelSPIP(JSZip, semua, tpl);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = `Daftar_SPIP_REP-INDO_${new Date().getFullYear()}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (err) { window.alert(`Gagal membuat Excel: ${err.message}`); } finally { setBusy(''); }
+  };
+
+  if (edit) {
+    const d = edit.d;
+    const Berkas = ({ jenis, judul, accept }) => (
+      <div className="ss-f ss-wide"><span>{judul}</span>
+        <div className="ss-foto">
+          {links(d[jenis]).map((u, i) => <span key={u} className="kf-foto-chip"><a href={u} target="_blank" rel="noreferrer">{jenis === 'Foto' ? 'Foto' : 'Dokumen'} {i + 1}</a>{canWrite && <button type="button" aria-label="Lepas" onClick={() => lepas(jenis, u)}>×</button>}</span>)}
+          {canWrite && <>
+            {jenis === 'Foto' && <label className="btn light mini kf-up">Ambil foto<input type="file" accept="image/*" capture="environment" hidden onChange={e => { unggah(jenis, [...e.target.files]); e.target.value = ''; }} /></label>}
+            <label className="btn light mini kf-up">Pilih berkas<input type="file" accept={accept} multiple hidden onChange={e => { unggah(jenis, [...e.target.files]); e.target.value = ''; }} /></label>
+            <button type="button" className="btn light mini" onClick={() => tempel(jenis)}>Tempel tautan</button></>}
+        </div>
+      </div>
+    );
+    return (
+      <div className="page-content dash">
+        <div className="dash-top"><div><h1>{edit.row_index ? 'Ubah butir SPIP' : 'Butir SPIP baru'}</h1><p className="subtle">{d.Kelompok}{d.Kode ? ` · ${d.Kode}` : ''}</p></div></div>
+        <section className="panel tr-panel ss-form">
+          <fieldset disabled={!canWrite} className="ss-fs">
+            <div className="ss-grid">
+              <label className="ss-f">Kelompok<input list="sp-kel" value={d.Kelompok} onChange={e => set('Kelompok', e.target.value)} /></label>
+              <datalist id="sp-kel">{kelompok.map(([k]) => <option key={k} value={k} />)}</datalist>
+              {KOLOM.map(([k, l, jenis]) => <label key={k} className="ss-f">{l}<input type={jenis === 'date' ? 'date' : 'text'} value={d[k] || ''} onChange={e => set(k, e.target.value)} /></label>)}
+            </div>
+            <p className="subtle">Tanggal Expired menentukan penanda di daftar dan lonceng pengingat. Kosongkan bila butir tidak punya masa berlaku.</p>
+            <div className="ss-grid"><Berkas jenis="Foto" judul="Foto" accept="image/*" /><Berkas jenis="Dokumen" judul="Dokumen / sertifikat (PDF atau foto)" accept="application/pdf,image/*" /></div>
+          </fieldset>
+          {status && <p className="subtle">{status}</p>}
+          <div className="sl-aksi">
+            {canWrite && <button type="button" className="btn amber mini" disabled={!!busy} onClick={simpan}>{busy === 'simpan' ? 'Menyimpan...' : 'Simpan'}</button>}
+            <button type="button" className="btn light mini" onClick={() => setEdit(null)}>{canWrite ? 'Batal' : 'Tutup'}</button>
+            {canWrite && edit.row_index && <button type="button" className="btn light mini" onClick={hapus}>Hapus</button>}
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-content dash">
+      <div className="dash-top"><div><h1>SPIP</h1><p className="subtle">Sarana, prasarana, instalasi, dan peralatan pertambangan: masa berlaku sertifikasi/kalibrasi, foto, dan dokumen.</p></div></div>
+      <div className="sl-wrap">
+        <div className="sp-cards">
+          <button type="button" className="sp-card" aria-pressed={!stat} onClick={() => { setStat(''); setHal(1); }}><b>{dengan.filter(r => !kel || r.Kelompok === kel).length}</b><small>Semua butir</small></button>
+          <button type="button" className="sp-card" data-n="red" aria-pressed={stat === 'expired'} onClick={() => { setStat('expired'); setHal(1); }}><b>{hit('expired')}</b><small>Sudah expired</small></button>
+          <button type="button" className="sp-card" data-n="amber" aria-pressed={stat === 'segera'} onClick={() => { setStat('segera'); setHal(1); }}><b>{hit('segera')}</b><small>Expired ≤ 90 hari</small></button>
+          <button type="button" className="sp-card" data-n="green" aria-pressed={stat === 'aman'} onClick={() => { setStat('aman'); setHal(1); }}><b>{hit('aman')}</b><small>Masih lama</small></button>
+          <button type="button" className="sp-card" aria-pressed={stat === 'tanpa'} onClick={() => { setStat('tanpa'); setHal(1); }}><b>{hit('tanpa')}</b><small>Tanpa tanggal expired</small></button>
+        </div>
+        <div className="sp-chips">
+          <button type="button" aria-pressed={!kel} onClick={() => { setKel(''); setDaf(''); setHal(1); }}>Semua kelompok</button>
+          {kelompok.map(([k, n]) => <button type="button" key={k} aria-pressed={kel === k} onClick={() => { setKel(k); setDaf(''); setHal(1); }}>{k} ({n})</button>)}
+        </div>
+        <div className="sl-bar">
+          <label className="sl-f">Cari<input value={q} onChange={e => { setQ(e.target.value); setHal(1); }} placeholder="nama, kode, merek, lokasi..." /></label>
+          <label className="sl-f">Daftar SPIP<select value={daf} onChange={e => { setDaf(e.target.value); setHal(1); }}><option value="">Semua</option>{daftarOps.map(x => <option key={x} value={x}>{x}</option>)}</select></label>
+          {canWrite && <button type="button" className="btn amber mini" onClick={baru}>+ Butir baru</button>}
+          {!!semua.length && <button type="button" className="btn light mini" disabled={!!busy} onClick={unduh}>{busy === 'unduh' ? 'Menyiapkan...' : 'Unduh Excel (format asli)'}</button>}
+          {isAdmin && <label className="btn light mini kf-up">{busy === 'impor' ? 'Mengimpor...' : 'Impor dari Excel'}<input ref={berkas} type="file" accept=".xlsx,.xlsm" hidden onChange={e => impor(e.target.files[0])} /></label>}
+        </div>
+        <section className="panel tr-panel sp-tw">
+          <table className="ttable">
+            <thead><tr><th>No</th><th>Kelompok</th><th>Daftar</th><th>Nama</th><th>Spesifikasi</th><th>Merek</th><th>Kode</th><th>Lokasi</th><th>Terakhir</th><th>Expired</th><th>Status</th><th>Criticality</th><th>Berkas</th><th /></tr></thead>
+            <tbody>
+              {loading && !dengan.length ? <tr><td colSpan={14}>Memuat...</td></tr> : !tampil.length ? <tr><td colSpan={14}>{semua.length ? 'Tidak ada butir yang cocok dengan filter.' : (isAdmin ? 'Belum ada data. Klik "Impor dari Excel" dan pilih file Daftar SPIP.' : 'Belum ada data SPIP.')}</td></tr> : baris.map(r => (
+                <tr key={r.row_index}><td>{r.row_index}</td><td>{r.Kelompok}</td><td>{r.Daftar}</td><td><b>{r.Nama}</b></td><td>{r.Spesifikasi}</td><td>{r.Merek}</td><td>{r.Kode}</td><td>{r.Lokasi}</td><td>{r.Terakhir}</td><td>{r.Expired}</td>
+                  <td>{r.st === 'tanpa' ? '-' : <span className="badge" data-tone={NADA[r.st]} title={NAMA_STATUS[r.st]}>{labelSisa(r.sisa)}</span>}</td><td>{r.Criticality}</td>
+                  <td>{links(r.Foto).length + links(r.Dokumen).length || '-'}</td><td><button type="button" className="btn light mini" onClick={() => buka(r)}>{canWrite ? 'Ubah' : 'Lihat'}</button></td></tr>))}
+            </tbody>
+          </table>
+          <div className="sp-hal"><span className="subtle">{tampil.length} butir</span><button type="button" className="btn light mini" disabled={h <= 1} onClick={() => setHal(h - 1)}>‹</button><span>Hal {h} / {halMax}</span><button type="button" className="btn light mini" disabled={h >= halMax} onClick={() => setHal(h + 1)}>›</button></div>
+        </section>
+      </div>
+    </div>
+  );
+}
