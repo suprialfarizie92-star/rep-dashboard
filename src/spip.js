@@ -58,12 +58,22 @@ export function bacaSpip(aoa) {
 export const kunciButir = r => `${teks(r.Kelompok)}|${teks(r.Kode)}|${teks(r.Nama)}|${teks(r.Spesifikasi)}`.toLowerCase();
 
 // ---- Sarana Pertambangan: tanggal terakhir & expired diambil dari data komisioning di menu Unit ----
+// Masa berlaku LV & Bus 6 bulan: tanggal komisioning = expired dikurangi 6 bulan (akhir bulan tetap akhir bulan).
+const kurang6Bulan = iso => {
+  if (!isoValid(iso)) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const akhir = d === new Date(y, m, 0).getDate();
+  const t = new Date(y, m - 1 - 6, 1); const ty = t.getFullYear(); const tm = t.getMonth();
+  const hMax = new Date(ty, tm + 1, 0).getDate();
+  const hd = akhir ? hMax : Math.min(d, hMax);
+  return `${ty}-${String(tm + 1).padStart(2, '0')}-${String(hd).padStart(2, '0')}`;
+};
 export const KEL_UNIT = 'sarana pertambangan';
 const noCN = s => { const m = String(s || '').match(/REP\s*0*(\d+)/i); return m ? Number(m[1]) : null; };
 /**
  * Untuk butir kelompok Sarana Pertambangan yang kodenya cocok dengan CN unit (mis. LD-REP 105 = REP 105):
  *  - Data_Unit  : Terakhir = Komisioning, Expired = Masa Berlaku
- *  - Data_LV & Bus : Expired = 'Komisioning (Masa Berlaku)'; tanggal terakhir tidak dicatat di sana.
+ *  - Data_LV & Bus : Expired = 'Komisioning (Masa Berlaku)'; Terakhir = Expired dikurangi 6 bulan.
  * Butir tanpa pasangan (mis. kompresor, welding) tetap memakai isi SPIP sendiri. Hasil diberi tanda dariUnit.
  */
 export function terapkanUnit(daftar, data) {
@@ -74,7 +84,7 @@ export function terapkanUnit(daftar, data) {
   });
   (data || []).forEach(x => {
     const r = x.data || {};
-    if (x.module === 'Data_LV & Bus') { const n = noCN(r.CN); if (n != null && !peta.has(n)) { const e = r['Komisioning (Masa Berlaku)']; peta.set(n, { sumber: 'LV & Bus', Terakhir: '', Expired: isoValid(e) ? e : '', Ket: r.Keterangan || '' }); } }
+    if (x.module === 'Data_LV & Bus') { const n = noCN(r.CN); if (n != null && !peta.has(n)) { const e = r['Komisioning (Masa Berlaku)']; peta.set(n, { sumber: 'LV & Bus', Terakhir: kurang6Bulan(e), Expired: isoValid(e) ? e : '', Ket: r.Keterangan || '' }); } }
   });
   return daftar.map(r => {
     if (String(r.Kelompok || '').trim().toLowerCase() !== KEL_UNIT) return r;
