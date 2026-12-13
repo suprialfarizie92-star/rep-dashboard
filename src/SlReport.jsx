@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 import { deleteRec, saveRec } from './LaporanShe.jsx';
 import { MINGGU_SL, MOD_SL, daftarSL, glBaru, hitungSL, kunciSL, labelBulan, periodeSL, persenSL } from './sl.js';
 import { daftarSS } from './ss.js';
+import { buatExcelSL, muatCetakanSL } from './slXlsx.js';
 import './dashboard.css';
 import './slss.css';
 
@@ -53,14 +53,19 @@ export default function SlReport({ data, loading, canWrite, onRefresh, onNotice 
     } catch (err) { window.alert(`Gagal menyalin: ${err.message}`); }
   };
 
-  const unduh = () => {
-    const wb = XLSX.utils.book_new();
-    const rep = baris.map((r, i) => { const h = hitungSL(r); return { No: i + 1, 'Nama GL': r.Nama, NRP: r.NRP, Departemen: r.Departemen, 'Jabatan GL': r.Jabatan, 'SKKP/POP': r.SKKP, 'Bridging Test': r.Bridging, Demerit: r.Demerit, 'No LPI': r.LPI, 'Deskripsi Insiden': r.DeskInsiden, 'Inspeksi/Observasi': persenSL(h.pI), 'SAP Completed': persenSL(h.pS), 'Coaching & Counseling': persenSL(h.pC), 'Final Verifikasi': persenSL(h.final), Merit: r.Merit, 'No SS': r.NoSS, 'Deskripsi SS': r.DeskSS, 'Final Verifikasi PJO': persenSL(h.pjo), 'Safety Leadership': h.level, Keterangan: r.Ket }; });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rep), 'Report');
-    const mg = [];
-    baris.forEach(r => hitungSL(r).minggu.forEach((m, i) => mg.push({ 'Nama GL': r.Nama, Minggu: ROMAWI[i], 'Hari hadir': m.hadir, 'Inspeksi/Observasi': m.insp, 'Target Insp & C&C': m.target, SAP: m.sap, 'C&C': m.cc, 'Capaian Inspeksi': persenSL(m.pI), 'Capaian C&C': persenSL(m.pC) })));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mg), 'Per minggu');
-    XLSX.writeFile(wb, `SL_Report_${labelBulan(periode).replace(/\s+/g, '_')}.xlsx`);
+  // Excel dengan format dan rumus sama persis dengan file asli: sheet Report + satu sheet per GL.
+  const [unduhBusy, setUnduhBusy] = useState(false);
+  const unduh = async () => {
+    setUnduhBusy(true);
+    try {
+      const JSZip = (await import('jszip')).default;
+      const tpl = await muatCetakanSL(JSZip);
+      const bytes = await buatExcelSL(JSZip, baris, tpl, `REPORT SAFETY LEADERSHIP GL SUBCONT PT. REP PERIODE ${labelBulan(periode).toUpperCase()}`);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = `REKAPAN_SL_REP_${labelBulan(periode).toUpperCase().replace(/\s+/g, '_')}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (err) { window.alert(`Gagal membuat Excel: ${err.message}`); } finally { setUnduhBusy(false); }
   };
 
   const hE = edit ? hitungSL(edit.d) : null;
@@ -74,7 +79,7 @@ export default function SlReport({ data, loading, canWrite, onRefresh, onNotice 
           <label className="sl-f">Bulan<input type="month" value={periode} onChange={e => { setPeriode(e.target.value); setEdit(null); }} /></label>
           {canWrite && <button type="button" className="btn amber mini" onClick={tambah}>+ Tambah GL</button>}
           {canWrite && !baris.length && <button type="button" className="btn light mini" onClick={salinBulanLalu}>Salin daftar GL bulan lalu</button>}
-          {!!baris.length && <button type="button" className="btn light mini" onClick={unduh}>Unduh Excel</button>}
+          {!!baris.length && <button type="button" className="btn light mini" disabled={unduhBusy} onClick={unduh}>{unduhBusy ? 'Menyiapkan...' : 'Unduh Excel (format asli)'}</button>}
         </div>
 
         {edit && (
