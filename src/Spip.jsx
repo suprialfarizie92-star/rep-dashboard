@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
 import { supabase } from './supabase';
@@ -8,7 +8,7 @@ import { buatExcelSPIP, muatCetakanSPIP } from './spipXlsx.js';
 import './dashboard.css';
 import './slss.css';
 
-const PER_HAL = 50;
+const LANGKAH = 60; // jumlah baris yang dibuka tiap kali digulir sampai bawah
 const NADA = { expired: 'red', segera: 'amber', aman: 'green', tanpa: '' };
 const NAMA_STATUS = { expired: 'Expired', segera: 'Segera expired', aman: 'Aman', tanpa: 'Tanpa tanggal' };
 const links = v => (Array.isArray(v) ? v : [v]).map(x => String(x ?? '').trim()).filter(x => /^https?:\/\/\S+$/i.test(x));
@@ -19,7 +19,8 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
   const [daf, setDaf] = useState('');
   const [stat, setStat] = useState('');
   const [q, setQ] = useState('');
-  const [hal, setHal] = useState(1);
+  const [tampilN, setTampilN] = useState(LANGKAH);
+  const ujung = useRef(null);
   const [edit, setEdit] = useState(null); // { row_index|null, d }
   const [busy, setBusy] = useState('');
   const [status, setStatus] = useState('');
@@ -37,9 +38,14 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
       && (!k || [r.Nama, r.Spesifikasi, r.Merek, r.Kode, r.Lokasi, r.Daftar, r.TTPYB].some(x => String(x || '').toLowerCase().includes(k))))
       .sort((a, b) => (stat ? (a.sisa ?? 1e9) - (b.sisa ?? 1e9) : a.row_index - b.row_index));
   }, [dengan, kel, daf, stat, q]);
-  const halMax = Math.max(1, Math.ceil(tampil.length / PER_HAL));
-  const h = Math.min(hal, halMax);
-  const baris = tampil.slice((h - 1) * PER_HAL, h * PER_HAL);
+  const baris = tampil.slice(0, tampilN);
+  useEffect(() => { setTampilN(LANGKAH); }, [kel, daf, stat, q]);
+  // Buka baris berikutnya otomatis saat penanda di dasar tabel terlihat (tanpa pindah halaman).
+  useEffect(() => {
+    const el = ujung.current; if (!el || tampilN >= tampil.length) return undefined;
+    const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) setTampilN(n => n + LANGKAH); }, { rootMargin: '600px' });
+    io.observe(el); return () => io.disconnect();
+  }, [tampilN, tampil.length, edit]);
 
   const set = (k, v) => setEdit(e => ({ ...e, d: { ...e.d, [k]: v } }));
   const baru = () => setEdit({ row_index: null, d: { Kelompok: kel || (kelompok[0] || [''])[0] || '', Daftar: daf, ...Object.fromEntries(KOLOM.map(([k]) => [k, ''])), Foto: [], Dokumen: [] } });
@@ -157,19 +163,19 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
       <div className="dash-top"><div><h1>SPIP</h1><p className="subtle">Sarana, prasarana, instalasi, dan peralatan pertambangan: masa berlaku sertifikasi/kalibrasi, foto, dan dokumen.</p></div></div>
       <div className="sl-wrap">
         <div className="sp-cards">
-          <button type="button" className="sp-card" aria-pressed={!stat} onClick={() => { setStat(''); setHal(1); }}><b>{dengan.filter(r => !kel || r.Kelompok === kel).length}</b><small>Semua butir</small></button>
-          <button type="button" className="sp-card" data-n="red" aria-pressed={stat === 'expired'} onClick={() => { setStat('expired'); setHal(1); }}><b>{hit('expired')}</b><small>Sudah expired</small></button>
-          <button type="button" className="sp-card" data-n="amber" aria-pressed={stat === 'segera'} onClick={() => { setStat('segera'); setHal(1); }}><b>{hit('segera')}</b><small>Expired ≤ 90 hari</small></button>
-          <button type="button" className="sp-card" data-n="green" aria-pressed={stat === 'aman'} onClick={() => { setStat('aman'); setHal(1); }}><b>{hit('aman')}</b><small>Masih lama</small></button>
-          <button type="button" className="sp-card" aria-pressed={stat === 'tanpa'} onClick={() => { setStat('tanpa'); setHal(1); }}><b>{hit('tanpa')}</b><small>Tanpa tanggal expired</small></button>
+          <button type="button" className="sp-card" aria-pressed={!stat} onClick={() => { setStat('');  }}><b>{dengan.filter(r => !kel || r.Kelompok === kel).length}</b><small>Semua butir</small></button>
+          <button type="button" className="sp-card" data-n="red" aria-pressed={stat === 'expired'} onClick={() => { setStat('expired');  }}><b>{hit('expired')}</b><small>Sudah expired</small></button>
+          <button type="button" className="sp-card" data-n="amber" aria-pressed={stat === 'segera'} onClick={() => { setStat('segera');  }}><b>{hit('segera')}</b><small>Expired ≤ 90 hari</small></button>
+          <button type="button" className="sp-card" data-n="green" aria-pressed={stat === 'aman'} onClick={() => { setStat('aman');  }}><b>{hit('aman')}</b><small>Masih lama</small></button>
+          <button type="button" className="sp-card" aria-pressed={stat === 'tanpa'} onClick={() => { setStat('tanpa');  }}><b>{hit('tanpa')}</b><small>Tanpa tanggal expired</small></button>
         </div>
         <div className="sp-chips">
-          <button type="button" aria-pressed={!kel} onClick={() => { setKel(''); setDaf(''); setHal(1); }}>Semua kelompok</button>
-          {kelompok.map(([k, n]) => <button type="button" key={k} aria-pressed={kel === k} onClick={() => { setKel(k); setDaf(''); setHal(1); }}>{k} ({n})</button>)}
+          <button type="button" aria-pressed={!kel} onClick={() => { setKel(''); setDaf('');  }}>Semua kelompok</button>
+          {kelompok.map(([k, n]) => <button type="button" key={k} aria-pressed={kel === k} onClick={() => { setKel(k); setDaf('');  }}>{k} ({n})</button>)}
         </div>
         <div className="sl-bar">
-          <label className="sl-f">Cari<input value={q} onChange={e => { setQ(e.target.value); setHal(1); }} placeholder="nama, kode, merek, lokasi..." /></label>
-          <label className="sl-f">Daftar SPIP<select value={daf} onChange={e => { setDaf(e.target.value); setHal(1); }}><option value="">Semua</option>{daftarOps.map(x => <option key={x} value={x}>{x}</option>)}</select></label>
+          <label className="sl-f">Cari<input value={q} onChange={e => { setQ(e.target.value);  }} placeholder="nama, kode, merek, lokasi..." /></label>
+          <label className="sl-f">Daftar SPIP<select value={daf} onChange={e => { setDaf(e.target.value);  }}><option value="">Semua</option>{daftarOps.map(x => <option key={x} value={x}>{x}</option>)}</select></label>
           {canWrite && <button type="button" className="btn amber mini" onClick={baru}>+ Butir baru</button>}
           {!!semua.length && <button type="button" className="btn light mini" disabled={!!busy} onClick={unduh}>{busy === 'unduh' ? 'Menyiapkan...' : 'Unduh Excel (format asli)'}</button>}
           {isAdmin && <label className="btn light mini kf-up">{busy === 'impor' ? 'Mengimpor...' : 'Impor dari Excel'}<input ref={berkas} type="file" accept=".xlsx,.xlsm" hidden onChange={e => impor(e.target.files[0])} /></label>}
@@ -184,7 +190,8 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
                   <td>{links(r.Foto).length + links(r.Dokumen).length || '-'}</td><td><button type="button" className="btn light mini" onClick={() => buka(r)}>{canWrite ? 'Ubah' : 'Lihat'}</button></td></tr>))}
             </tbody>
           </table>
-          <div className="sp-hal"><span className="subtle">{tampil.length} butir</span><button type="button" className="btn light mini" disabled={h <= 1} onClick={() => setHal(h - 1)}>‹</button><span>Hal {h} / {halMax}</span><button type="button" className="btn light mini" disabled={h >= halMax} onClick={() => setHal(h + 1)}>›</button></div>
+          {tampilN < tampil.length && <div ref={ujung} className="sp-hal" style={{ justifyContent: 'center' }}><span className="subtle">Memuat lebih banyak...</span></div>}
+          <div className="sp-hal"><span className="subtle">Menampilkan {baris.length} dari {tampil.length} butir</span></div>
         </section>
       </div>
     </div>
