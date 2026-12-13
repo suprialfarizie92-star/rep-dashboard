@@ -138,7 +138,7 @@ export default function Dashboard({ data, loading, hasData, isAdmin, onImport, o
       pica: mk(rows('Data_PICA'), 'PICA masih terbuka', r => !/(closed|close|selesai|complete|completed)/i.test(String(val(r, 'Status') ?? '')), 'manpower')
     };
 
-    const units = rows('Data_Unit');
+    const units = rows('Data_Unit').filter(r => !/off\s*hire/i.test(String(r.Keterangan ?? '')));
     const veh = rows('Data_LV & Bus');
     const jenisKey = colOf(units, /^(jenis|tipe|type|kategori)/i);
     const jm = new Map();

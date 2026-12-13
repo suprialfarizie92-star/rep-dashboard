@@ -27,7 +27,8 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
   const [status, setStatus] = useState('');
   const berkas = useRef(null);
 
-  const semua = useMemo(() => terapkanUnit(daftarSpip(data), data), [data]);
+  const semuaPenuh = useMemo(() => terapkanUnit(daftarSpip(data), data), [data]);
+  const semua = useMemo(() => semuaPenuh.filter(r => !r.offHire), [semuaPenuh]); // unit OFF HIRE tidak ditampilkan
   const t = useMemo(() => new Date(), []);
   const dengan = useMemo(() => semua.map(r => ({ ...r, st: statusSpip(r), sisa: sisaHari(r.Expired) })), [semua]);
   const kelompok = useMemo(() => { const m = new Map(); dengan.forEach(r => m.set(r.Kelompok, (m.get(r.Kelompok) || 0) + 1)); return [...m.entries()]; }, [dengan]);
@@ -56,13 +57,13 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
 
   const set = (k, v) => setEdit(e => ({ ...e, d: { ...e.d, [k]: v } }));
   const baru = () => setEdit({ row_index: null, d: { Kelompok: kel || (kelompok[0] || [''])[0] || '', Daftar: daf, ...Object.fromEntries(KOLOM.map(([k]) => [k, ''])), Foto: [], Dokumen: [] } });
-  const buka = r => { const { row_index, st, sisa, dariUnit, ketUnit, ...d } = r; setEdit({ row_index, dariUnit, d: { ...d, Foto: links(d.Foto), Dokumen: links(d.Dokumen) } }); setStatus(''); };
+  const buka = r => { const { row_index, st, sisa, dariUnit, ketUnit, offHire, ...d } = r; setEdit({ row_index, dariUnit, d: { ...d, Foto: links(d.Foto), Dokumen: links(d.Dokumen) } }); setStatus(''); };
 
   const simpan = async () => {
     const d = { ...edit.d };
     if (!String(d.Nama).trim()) { window.alert('Nama SPIP wajib diisi.'); return; }
     if (!String(d.Kelompok).trim()) { window.alert('Kelompok wajib diisi.'); return; }
-    const k = edit.row_index || (Math.max(0, ...semua.map(r => r.row_index)) + 1);
+    const k = edit.row_index || (Math.max(0, ...semuaPenuh.map(r => r.row_index)) + 1);
     setBusy('simpan');
     try { await saveRec(MOD_SPIP, k, d); setEdit(null); onNotice?.('Butir SPIP tersimpan.'); if (onRefresh) await onRefresh(); }
     catch (err) { window.alert(`Gagal menyimpan: ${err.message}`); } finally { setBusy(''); }
@@ -110,7 +111,7 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
       const lama = new Map(semua.map(r => [kunciButir(r), r]));
       const rec = baru2.map((r, i) => { const o = lama.get(kunciButir(r)); return { row_index: i + 1, data: o ? { ...r, Foto: links(o.Foto), Dokumen: links(o.Dokumen) } : r }; });
       await saveMany(MOD_SPIP, rec);
-      for (const r of semua.filter(x => x.row_index > rec.length)) await deleteRec(MOD_SPIP, r.row_index);
+      for (const r of semuaPenuh.filter(x => x.row_index > rec.length)) await deleteRec(MOD_SPIP, r.row_index);
       onNotice?.(`${rec.length} butir SPIP diimpor.`); if (onRefresh) await onRefresh();
     } catch (err) { window.alert(`Gagal impor: ${err.message}`); } finally { setBusy(''); if (berkas.current) berkas.current.value = ''; }
   };

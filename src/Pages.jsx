@@ -190,7 +190,7 @@ function UnitPage({ data, loading, onRefresh, onOpen, canWriteUnit, onAddUnit })
   const { units, veh } = useMemo(() => {
     const t = today();
     const mk = d => (d ? new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()) : null);
-    const rec = m => data.filter(x => x.module === m).map(x => ({ ...(x.data || {}), __ri: x.row_index }));
+    const rec = m => data.filter(x => x.module === m && !(m === 'Data_Unit' && /off\s*hire/i.test(String((x.data || {}).Keterangan ?? '')))).map(x => ({ ...(x.data || {}), __ri: x.row_index }));
     const units = rec('Data_Unit').map((r, i) => {
       const kom = toDate(pick(r, /komisioning|commissioning/i));
       const exp = toDate(pick(r, /masa\s*berlaku|berlaku|expired|habis/i)) || mk(kom);

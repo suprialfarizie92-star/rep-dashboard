@@ -43,7 +43,7 @@ export function hitungPengingat(data, hari = 30) {
   kendaraan.sort(urut);
 
   // SPIP: sertifikasi/kalibrasi yang akan atau sudah expired.
-  const spip = terapkanUnit(daftarSpip(data), data).map(r => { return { id: `s-${r.row_index}`, nama: [r.Nama, r.Kode].filter(Boolean).join(' • ') || '—', detail: r.Kelompok || 'SPIP', left: sisaSpip(r.Expired) }; })
+  const spip = terapkanUnit(daftarSpip(data), data).filter(r => !r.offHire).map(r => { return { id: `s-${r.row_index}`, nama: [r.Nama, r.Kode].filter(Boolean).join(' • ') || '—', detail: r.Kelompok || 'SPIP', left: sisaSpip(r.Expired) }; })
     .filter(i => i.left !== null && i.left <= hari).sort(urut);
 
   const grup = [

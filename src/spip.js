@@ -80,16 +80,16 @@ export function terapkanUnit(daftar, data) {
   const peta = new Map();
   (data || []).forEach(x => {
     const r = x.data || {};
-    if (x.module === 'Data_Unit') { const n = noCN(r['CN Unit']); if (n != null) peta.set(n, { sumber: 'Unit', Terakhir: isoValid(r.Komisioning) ? r.Komisioning : '', Expired: isoValid(r['Masa Berlaku']) ? r['Masa Berlaku'] : '', Ket: r.Keterangan || '' }); }
+    if (x.module === 'Data_Unit') { const n = noCN(r['CN Unit']); if (n != null) peta.set(n, { sumber: 'Unit', Terakhir: isoValid(r.Komisioning) ? r.Komisioning : '', Expired: isoValid(r['Masa Berlaku']) ? r['Masa Berlaku'] : '', Ket: r.Keterangan || '', off: /off\s*hire/i.test(String(r.Keterangan || '')) }); }
   });
   (data || []).forEach(x => {
     const r = x.data || {};
-    if (x.module === 'Data_LV & Bus') { const n = noCN(r.CN); if (n != null && !peta.has(n)) { const e = r['Komisioning (Masa Berlaku)']; peta.set(n, { sumber: 'LV & Bus', Terakhir: kurang6Bulan(e), Expired: isoValid(e) ? e : '', Ket: r.Keterangan || '' }); } }
+    if (x.module === 'Data_LV & Bus') { const n = noCN(r.CN); if (n != null && !peta.has(n)) { const e = r['Komisioning (Masa Berlaku)']; peta.set(n, { sumber: 'LV & Bus', Terakhir: kurang6Bulan(e), Expired: isoValid(e) ? e : '', Ket: r.Keterangan || '', off: false }); } }
   });
   return daftar.map(r => {
     if (String(r.Kelompok || '').trim().toLowerCase() !== KEL_UNIT) return r;
     const n = noCN(r.Kode); const u = n == null ? null : peta.get(n);
     if (!u) return r;
-    return { ...r, Terakhir: u.Terakhir, Expired: u.Expired, dariUnit: u.sumber, ketUnit: u.Ket };
+    return { ...r, Terakhir: u.Terakhir, Expired: u.Expired, dariUnit: u.sumber, ketUnit: u.Ket, offHire: u.off };
   });
 }

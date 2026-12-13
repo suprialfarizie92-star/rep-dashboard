@@ -39,9 +39,12 @@
 .sp-chips button { padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:.75rem; cursor:pointer; }
 .sp-chips button[aria-pressed="true"] { background:var(--amber,#d97706); color:#fff; border-color:transparent; }
 .sp-tw { overflow-x:auto; padding:0; }
-.sp-tw td { white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis; }
-.sp-tw th { white-space:normal; vertical-align:bottom; line-height:1.25; min-height:56px; padding-top:14px; padding-bottom:14px; min-width:84px; }
 .sp-tw th .th-in { display:inline-flex; align-items:flex-end; flex-wrap:nowrap; }
 .sp-tw th .sortbtn { white-space:normal; }
 .sp-tw { max-height:75vh; overflow:auto; }
+.sp-tw table { width:100%; table-layout:auto; }
+.sp-tw td { white-space:normal; word-break:break-word; font-size:.72rem; padding:7px 6px; vertical-align:top; }
+.sp-tw th { white-space:normal; vertical-align:bottom; line-height:1.2; padding:10px 6px; font-size:.65rem; }
+.sp-tw th .sortbtn { white-space:normal; }
+.sp-tw td:nth-child(9), .sp-tw td:nth-child(10), .sp-tw td:nth-child(1) { white-space:nowrap; }
 .sp-hal { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:8px 12px; font-size:.8125rem; }
