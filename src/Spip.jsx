@@ -3,7 +3,8 @@ import * as XLSX from 'xlsx';
 import { deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
 import { supabase } from './supabase';
 import { kompres } from './LaporanTahap4.jsx';
-import { KOLOM, MOD_SPIP, bacaSpip, daftarSpip, kunciButir, labelSisa, sisaHari, statusSpip } from './spip.js';
+import { KOLOM, MOD_SPIP, bacaSpip, daftarSpip, kunciButir, labelSisa, sisaHari, statusSpip, terapkanUnit } from './spip.js';
+import { useTabelPintar } from './TabelPintar.jsx';
 import { buatExcelSPIP, muatCetakanSPIP } from './spipXlsx.js';
 import './dashboard.css';
 import './slss.css';
@@ -26,7 +27,7 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
   const [status, setStatus] = useState('');
   const berkas = useRef(null);
 
-  const semua = useMemo(() => daftarSpip(data), [data]);
+  const semua = useMemo(() => terapkanUnit(daftarSpip(data), data), [data]);
   const t = useMemo(() => new Date(), []);
   const dengan = useMemo(() => semua.map(r => ({ ...r, st: statusSpip(r), sisa: sisaHari(r.Expired) })), [semua]);
   const kelompok = useMemo(() => { const m = new Map(); dengan.forEach(r => m.set(r.Kelompok, (m.get(r.Kelompok) || 0) + 1)); return [...m.entries()]; }, [dengan]);
@@ -38,18 +39,24 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
       && (!k || [r.Nama, r.Spesifikasi, r.Merek, r.Kode, r.Lokasi, r.Daftar, r.TTPYB].some(x => String(x || '').toLowerCase().includes(k))))
       .sort((a, b) => (stat ? (a.sisa ?? 1e9) - (b.sisa ?? 1e9) : a.row_index - b.row_index));
   }, [dengan, kel, daf, stat, q]);
-  const baris = tampil.slice(0, tampilN);
-  useEffect(() => { setTampilN(LANGKAH); }, [kel, daf, stat, q]);
+  const HEAD = ['No', 'Kelompok', 'Daftar', 'Nama', 'Spesifikasi', 'Merek', 'Kode', 'Lokasi', 'Terakhir', 'Expired', 'Status', 'Criticality', 'Berkas', ''];
+  const TP = useTabelPintar({
+    head: HEAD, items: tampil, tanpaFilter: [0, 12],
+    teks: (r, j) => [r.row_index, r.Kelompok, r.Daftar, r.Nama, r.Spesifikasi, r.Merek, r.Kode, r.Lokasi, r.Terakhir, r.Expired, r.st === 'tanpa' ? '' : NAMA_STATUS[r.st], r.Criticality, links(r.Foto).length + links(r.Dokumen).length || '', ''][j],
+    nilai: (r, j) => (j === 0 ? r.row_index : j === 8 ? r.Terakhir || null : j === 9 ? r.Expired || null : j === 10 ? r.sisa : undefined),
+  });
+  const baris = TP.tampil.slice(0, tampilN);
+  useEffect(() => { setTampilN(LANGKAH); }, [kel, daf, stat, q, TP.filter, TP.urut]);
   // Buka baris berikutnya otomatis saat penanda di dasar tabel terlihat (tanpa pindah halaman).
   useEffect(() => {
-    const el = ujung.current; if (!el || tampilN >= tampil.length) return undefined;
+    const el = ujung.current; if (!el || tampilN >= TP.tampil.length) return undefined;
     const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) setTampilN(n => n + LANGKAH); }, { rootMargin: '600px' });
     io.observe(el); return () => io.disconnect();
-  }, [tampilN, tampil.length, edit]);
+  }, [tampilN, TP.tampil.length, edit]);
 
   const set = (k, v) => setEdit(e => ({ ...e, d: { ...e.d, [k]: v } }));
   const baru = () => setEdit({ row_index: null, d: { Kelompok: kel || (kelompok[0] || [''])[0] || '', Daftar: daf, ...Object.fromEntries(KOLOM.map(([k]) => [k, ''])), Foto: [], Dokumen: [] } });
-  const buka = r => { const { row_index, st, sisa, ...d } = r; setEdit({ row_index, d: { ...d, Foto: links(d.Foto), Dokumen: links(d.Dokumen) } }); setStatus(''); };
+  const buka = r => { const { row_index, st, sisa, dariUnit, ketUnit, ...d } = r; setEdit({ row_index, dariUnit, d: { ...d, Foto: links(d.Foto), Dokumen: links(d.Dokumen) } }); setStatus(''); };
 
   const simpan = async () => {
     const d = { ...edit.d };
@@ -142,8 +149,9 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
             <div className="ss-grid">
               <label className="ss-f">Kelompok<input list="sp-kel" value={d.Kelompok} onChange={e => set('Kelompok', e.target.value)} /></label>
               <datalist id="sp-kel">{kelompok.map(([k]) => <option key={k} value={k} />)}</datalist>
-              {KOLOM.map(([k, l, jenis]) => <label key={k} className="ss-f">{l}<input type={jenis === 'date' ? 'date' : 'text'} value={d[k] || ''} onChange={e => set(k, e.target.value)} /></label>)}
+              {KOLOM.map(([k, l, jenis]) => <label key={k} className="ss-f">{l}<input type={jenis === 'date' ? 'date' : 'text'} value={d[k] || ''} disabled={!!edit.dariUnit && (k === 'Terakhir' || k === 'Expired')} onChange={e => set(k, e.target.value)} /></label>)}
             </div>
+            {edit.dariUnit && <p className="subtle">Tanggal terakhir dan expired butir ini otomatis dari data komisioning di menu Unit ({edit.dariUnit}); ubah di sana.</p>}
             <p className="subtle">Tanggal Expired menentukan penanda di daftar dan lonceng pengingat. Kosongkan bila butir tidak punya masa berlaku.</p>
             <div className="ss-grid"><Berkas jenis="Foto" judul="Foto" accept="image/*" /><Berkas jenis="Dokumen" judul="Dokumen / sertifikat (PDF atau foto)" accept="application/pdf,image/*" /></div>
           </fieldset>
@@ -180,18 +188,19 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
           {!!semua.length && <button type="button" className="btn light mini" disabled={!!busy} onClick={unduh}>{busy === 'unduh' ? 'Menyiapkan...' : 'Unduh Excel (format asli)'}</button>}
           {isAdmin && <label className="btn light mini kf-up">{busy === 'impor' ? 'Mengimpor...' : 'Impor dari Excel'}<input ref={berkas} type="file" accept=".xlsx,.xlsm" hidden onChange={e => impor(e.target.files[0])} /></label>}
         </div>
+        {TP.bar}
         <section className="panel tr-panel sp-tw">
           <table className="ttable">
-            <thead><tr><th>No</th><th>Kelompok</th><th>Daftar</th><th>Nama</th><th>Spesifikasi</th><th>Merek</th><th>Kode</th><th>Lokasi</th><th>Terakhir</th><th>Expired</th><th>Status</th><th>Criticality</th><th>Berkas</th><th /></tr></thead>
+            <thead><tr>{HEAD.map((h, j) => TP.th(j))}</tr></thead>
             <tbody>
-              {loading && !dengan.length ? <tr><td colSpan={14}>Memuat...</td></tr> : !tampil.length ? <tr><td colSpan={14}>{semua.length ? 'Tidak ada butir yang cocok dengan filter.' : (isAdmin ? 'Belum ada data. Klik "Impor dari Excel" dan pilih file Daftar SPIP.' : 'Belum ada data SPIP.')}</td></tr> : baris.map(r => (
-                <tr key={r.row_index}><td>{r.row_index}</td><td>{r.Kelompok}</td><td>{r.Daftar}</td><td><b>{r.Nama}</b></td><td>{r.Spesifikasi}</td><td>{r.Merek}</td><td>{r.Kode}</td><td>{r.Lokasi}</td><td>{r.Terakhir}</td><td>{r.Expired}</td>
+              {loading && !dengan.length ? <tr><td colSpan={14}>Memuat...</td></tr> : !TP.tampil.length ? <tr><td colSpan={14}>{semua.length ? 'Tidak ada butir yang cocok dengan filter.' : (isAdmin ? 'Belum ada data. Klik "Impor dari Excel" dan pilih file Daftar SPIP.' : 'Belum ada data SPIP.')}</td></tr> : baris.map(r => (
+                <tr key={r.row_index}><td>{r.row_index}</td><td>{r.Kelompok}</td><td>{r.Daftar}</td><td><b>{r.Nama}</b></td><td>{r.Spesifikasi}</td><td>{r.Merek}</td><td>{r.Kode}</td><td>{r.Lokasi}</td><td title={r.dariUnit ? `Dari data komisioning menu Unit (${r.dariUnit})` : undefined}>{r.Terakhir || (r.dariUnit ? '-' : '')}{r.dariUnit ? ' ⛟' : ''}</td><td title={r.dariUnit ? `Dari data komisioning menu Unit (${r.dariUnit})` : undefined}>{r.Expired}{r.dariUnit && r.ketUnit ? <small className="subtle"> · {r.ketUnit}</small> : null}</td>
                   <td>{r.st === 'tanpa' ? '-' : <span className="badge" data-tone={NADA[r.st]} title={NAMA_STATUS[r.st]}>{labelSisa(r.sisa)}</span>}</td><td>{r.Criticality}</td>
                   <td>{links(r.Foto).length + links(r.Dokumen).length || '-'}</td><td><button type="button" className="btn light mini" onClick={() => buka(r)}>{canWrite ? 'Ubah' : 'Lihat'}</button></td></tr>))}
             </tbody>
           </table>
-          {tampilN < tampil.length && <div ref={ujung} className="sp-hal" style={{ justifyContent: 'center' }}><span className="subtle">Memuat lebih banyak...</span></div>}
-          <div className="sp-hal"><span className="subtle">Menampilkan {baris.length} dari {tampil.length} butir</span></div>
+          {tampilN < TP.tampil.length && <div ref={ujung} className="sp-hal" style={{ justifyContent: 'center' }}><span className="subtle">Memuat lebih banyak...</span></div>}
+          <div className="sp-hal"><span className="subtle">Menampilkan {baris.length} dari {TP.tampil.length} butir</span></div>
         </section>
       </div>
     </div>

@@ -56,3 +56,30 @@ export function bacaSpip(aoa) {
   return hasil;
 }
 export const kunciButir = r => `${teks(r.Kelompok)}|${teks(r.Kode)}|${teks(r.Nama)}|${teks(r.Spesifikasi)}`.toLowerCase();
+
+// ---- Sarana Pertambangan: tanggal terakhir & expired diambil dari data komisioning di menu Unit ----
+export const KEL_UNIT = 'sarana pertambangan';
+const noCN = s => { const m = String(s || '').match(/REP\s*0*(\d+)/i); return m ? Number(m[1]) : null; };
+/**
+ * Untuk butir kelompok Sarana Pertambangan yang kodenya cocok dengan CN unit (mis. LD-REP 105 = REP 105):
+ *  - Data_Unit  : Terakhir = Komisioning, Expired = Masa Berlaku
+ *  - Data_LV & Bus : Expired = 'Komisioning (Masa Berlaku)'; tanggal terakhir tidak dicatat di sana.
+ * Butir tanpa pasangan (mis. kompresor, welding) tetap memakai isi SPIP sendiri. Hasil diberi tanda dariUnit.
+ */
+export function terapkanUnit(daftar, data) {
+  const peta = new Map();
+  (data || []).forEach(x => {
+    const r = x.data || {};
+    if (x.module === 'Data_Unit') { const n = noCN(r['CN Unit']); if (n != null) peta.set(n, { sumber: 'Unit', Terakhir: isoValid(r.Komisioning) ? r.Komisioning : '', Expired: isoValid(r['Masa Berlaku']) ? r['Masa Berlaku'] : '', Ket: r.Keterangan || '' }); }
+  });
+  (data || []).forEach(x => {
+    const r = x.data || {};
+    if (x.module === 'Data_LV & Bus') { const n = noCN(r.CN); if (n != null && !peta.has(n)) { const e = r['Komisioning (Masa Berlaku)']; peta.set(n, { sumber: 'LV & Bus', Terakhir: '', Expired: isoValid(e) ? e : '', Ket: r.Keterangan || '' }); } }
+  });
+  return daftar.map(r => {
+    if (String(r.Kelompok || '').trim().toLowerCase() !== KEL_UNIT) return r;
+    const n = noCN(r.Kode); const u = n == null ? null : peta.get(n);
+    if (!u) return r;
+    return { ...r, Terakhir: u.Terakhir, Expired: u.Expired, dariUnit: u.sumber, ketUnit: u.Ket };
+  });
+}

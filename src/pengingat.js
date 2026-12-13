@@ -1,4 +1,4 @@
-import { MOD_SPIP, sisaHari as sisaSpip } from './spip.js';
+import { MOD_SPIP, daftarSpip, terapkanUnit, sisaHari as sisaSpip } from './spip.js';
 import { DAY, daysLeft, isLicense, isResigned, licenseDocs, resignedChecker, today, val } from './utils.js';
 
 // Pengingat masa berlaku: lisensi, kontrak (Akhir Kontrak), dan kompetensi di luar lisensi.
@@ -43,7 +43,7 @@ export function hitungPengingat(data, hari = 30) {
   kendaraan.sort(urut);
 
   // SPIP: sertifikasi/kalibrasi yang akan atau sudah expired.
-  const spip = data.filter(x => x.module === MOD_SPIP).map(x => { const r = x.data || {}; return { id: `s-${x.row_index}`, nama: [r.Nama, r.Kode].filter(Boolean).join(' • ') || '—', detail: r.Kelompok || 'SPIP', left: sisaSpip(r.Expired) }; })
+  const spip = terapkanUnit(daftarSpip(data), data).map(r => { return { id: `s-${r.row_index}`, nama: [r.Nama, r.Kode].filter(Boolean).join(' • ') || '—', detail: r.Kelompok || 'SPIP', left: sisaSpip(r.Expired) }; })
     .filter(i => i.left !== null && i.left <= hari).sort(urut);
 
   const grup = [
