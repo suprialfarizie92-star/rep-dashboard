@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { deleteRec, saveRec } from './LaporanShe.jsx';
-import { MINGGU_SL, MOD_SL, daftarSL, glBaru, hitungSL, kunciSL, labelBulan, periodeSL, persenSL } from './sl.js';
+import { HARI_MINGGU, MOD_SL, daftarSL, glBaru, hariDalamBulan, hitungSL, kunciSL, labelBulan, periodeSL, persenSL } from './sl.js';
 import { daftarSS } from './ss.js';
 import { buatExcelSL, muatCetakanSL } from './slXlsx.js';
 import './dashboard.css';
@@ -22,7 +22,8 @@ export default function SlReport({ data, loading, canWrite, onRefresh, onNotice 
   const buka = r => setEdit({ row_index: r.row_index, d: JSON.parse(JSON.stringify(r)) });
   const tambah = () => setEdit({ row_index: null, d: { ...glBaru(), Periode: periode } });
   const ubah = (k, v) => setEdit(e => ({ ...e, d: { ...e.d, [k]: v } }));
-  const ubahMg = (i, k, v) => setEdit(e => ({ ...e, d: { ...e.d, Minggu: e.d.Minggu.map((m, j) => (j === i ? { ...m, [k]: v } : m)) } }));
+  const ubahHari = (tgl, k, v) => setEdit(e => { const H = { ...(e.d.Harian || {}) }; const o = { ...(H[tgl] || {}), [k]: v }; if (k !== 'h') { const n = Number(String(v).replace(',', '.')); o[k] = Number.isFinite(n) && v !== '' ? n : undefined; } H[tgl] = o; return { ...e, d: { ...e.d, Harian: H } }; });
+  const semuaHadir = () => setEdit(e => { const H = { ...(e.d.Harian || {}) }; for (let t = 1; t <= hariDalamBulan(periode); t += 1) H[t] = { ...(H[t] || {}), h: 1 }; return { ...e, d: { ...e.d, Harian: H } }; });
 
   const urutBaru = () => { const pakai = new Set(baris.map(r => r.row_index)); for (let n = 1; n < 100; n += 1) if (!pakai.has(kunciSL(periode, n))) return kunciSL(periode, n); return null; };
   const simpanGL = async () => {
@@ -93,13 +94,20 @@ export default function SlReport({ data, loading, canWrite, onRefresh, onNotice 
               <label className="sl-f">SKKP / POP<select value={edit.d.SKKP} onChange={e => ubah('SKKP', e.target.value)}><option>POP</option><option>SKKP</option><option value="">Belum ada</option></select></label>
               <label className="sl-f">Bridging Test<select value={edit.d.Bridging} onChange={e => ubah('Bridging', e.target.value)}><option>LULUS</option><option>TIDAK LULUS</option><option value="">Belum</option></select></label>
             </div>
+            <div className="sl-aksi"><button type="button" className="btn light mini" onClick={semuaHadir}>Tandai semua hari hadir</button><span className="subtle">Isi per tanggal; total mingguan dan nilai dihitung otomatis.</span></div>
+            <div style={{ overflowX: 'auto' }}>
             <table className="sl-mg">
-              <thead><tr><th>Minggu</th><th>Hari hadir</th><th>Inspeksi/Observasi</th><th>SAP</th><th>C&amp;C</th><th>Target</th><th>Capaian Insp.</th><th>Capaian C&amp;C</th></tr></thead>
-              <tbody>{MINGGU_SL.map((w, i) => { const m = edit.d.Minggu[i] || {}; const x = hE.minggu[i]; return (
-                <tr key={w}><td><b>{ROMAWI[i]}</b></td>
-                  {['hadir', 'insp', 'sap', 'cc'].map(k => <td key={k}><input inputMode="numeric" value={m[k] ?? ''} onChange={e => ubahMg(i, k, e.target.value)} /></td>)}
-                  <td>{x.target || 'N/A'}</td><td>{persenSL(x.pI)}</td><td>{persenSL(x.pC)}</td></tr>); })}</tbody>
+              <thead><tr><th>Minggu</th><th>Tgl</th><th>Hari</th><th>Hadir</th><th>Inspeksi/Observasi</th><th>SAP</th><th>C&amp;C</th></tr></thead>
+              <tbody>{HARI_MINGGU.map(([a, b], i) => { const x = hE.minggu[i]; const hari = []; for (let t = a; t <= Math.min(b, hariDalamBulan(periode)); t += 1) hari.push(t); return (
+                <React.Fragment key={i}>
+                  {hari.map((t, k) => { const e = (edit.d.Harian || {})[t] || {}; const nm = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][new Date(`${periode}-${String(t).padStart(2, '0')}T00:00:00`).getDay()]; return (
+                    <tr key={t}>{k === 0 ? <td rowSpan={hari.length + 1}><b>{ROMAWI[i]}</b></td> : null}<td>{t}</td><td>{nm}</td>
+                      <td><input type="checkbox" checked={e.h === 1} onChange={ev => ubahHari(t, 'h', ev.target.checked ? 1 : 0)} style={{ width: 18 }} /></td>
+                      {['i', 's', 'c'].map(f => <td key={f}><input inputMode="numeric" value={e[f] ?? ''} onChange={ev => ubahHari(t, f, ev.target.value)} /></td>)}</tr>); })}
+                  <tr style={{ background: 'var(--surface-2, transparent)' }}><td colSpan={2}><b>Total minggu {ROMAWI[i]}</b></td><td><b>{x.hadir}</b></td><td><b>{x.insp}</b></td><td><b>{x.sap}</b></td><td><b>{x.cc}</b> · target {x.target || 'N/A'} · capaian insp. {persenSL(x.pI)}, C&amp;C {persenSL(x.pC)}</td></tr>
+                </React.Fragment>); })}</tbody>
             </table>
+            </div>
             <p className="subtle">SAP dihitung per bulan: total hari hadir {hE.hadirTot}, target SAP {hE.tSap || 'N/A'}, SAP selesai {hE.sapTot} → {persenSL(hE.pS)}.</p>
             <div className="sl-grid">
               <label className="sl-f">Demerit<select value={String(edit.d.Demerit)} onChange={e => ubah('Demerit', Number(e.target.value))}><option value="0">0 (tidak ada)</option><option value="0.1">10% (insiden di area/timnya)</option><option value="0.25">25% (insiden akibat GL)</option></select></label>

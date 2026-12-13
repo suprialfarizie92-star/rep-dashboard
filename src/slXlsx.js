@@ -1,6 +1,6 @@
 // Ekspor SL Report ke Excel dengan format dan rumus yang sama dengan file asli (REKAPAN SL): sheet Report + satu sheet per GL.
 // Cetakan di public/template-sl.xlsx. Angka mingguan diisi di baris total tiap minggu; semua rumus asli tetap hidup.
-import { MINGGU_SL } from './sl.js';
+import { HARI_MINGGU, MINGGU_SL, hariDalamBulan } from './sl.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = v => { const n = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
@@ -22,6 +22,21 @@ const tanpaCache = x => x.replace(/(<c [^>]*>)(<f[^>]*?(?:\/>|>[\s\S]*?<\/f>))<v
 function sheetGL(tpl, r) {
   let x = tpl;
   const MG = [[10, 3], [18, 11], [26, 19], [37, 27]];
+  if (r.Harian) {
+    // Per tanggal: kehadiran (0/1), inspeksi, SAP, C&C. Rumus jumlah mingguan di Excel tetap hidup.
+    const n = hariDalamBulan(r.Periode);
+    HARI_MINGGU.forEach(([a, b], i) => {
+      const awal = MG[i][1];
+      for (let d = a; d <= b; d += 1) {
+        const row = awal + (d - a); const e = r.Harian[d] || {}; const ada = d <= n;
+        x = ganti(x, `C${row}`, ada && e.h != null ? num(e.h) : '');
+        x = ganti(x, `G${row}`, ada && num(e.i) ? num(e.i) : '');
+        x = ganti(x, `H${row}`, ada && num(e.s) ? num(e.s) : '');
+        x = ganti(x, `I${row}`, ada && num(e.c) ? num(e.c) : '');
+      }
+    });
+    return tanpaCache(x);
+  }
   MINGGU_SL.forEach((w, i) => {
     const m = (r.Minggu || [])[i] || {}; const [tot, awal] = MG[i];
     const akhir = tot === 37 ? 36 : tot - 1;
