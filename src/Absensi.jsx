@@ -5,7 +5,7 @@ import { FormModal, deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
 import { useTabelPintar } from './TabelPintar.jsx';
 import { supabase } from './supabase.js';
 import { DEPT, val } from './utils.js';
-import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
+import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, periodeKey, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
 import AbsensiInput from './AbsensiInput.jsx';
 import { rencanaSinkronAtr } from './sinkronAtr.js';
 import './dashboard.css';
@@ -222,6 +222,29 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
   const hari = Array.from({ length: n }, (_, i) => i + 1);
   const [py, pm] = periode ? periode.split('-').map(Number) : [0, 0];
   const akhirPekan = d => { const w = new Date(py, pm - 1, d).getDay(); return w === 0 || w === 6; };
+  // Buat periode (bulan) baru tanpa impor Excel: daftar orang disalin dari periode terdekat sebelumnya, kode harian dikosongkan.
+  const buatPeriode = async () => {
+    const t = new Date(); const sekarang = periodeKey(t.getFullYear(), t.getMonth() + 1);
+    const terakhir = periodeList[0];
+    let usul = sekarang;
+    if (terakhir && periodeList.includes(sekarang)) { const [ty, tm] = terakhir.split('-').map(Number); usul = tm === 12 ? periodeKey(ty + 1, 1) : periodeKey(ty, tm + 1); }
+    const isi = window.prompt('Buat periode baru (format TAHUN-BULAN, mis. 2026-12):', usul);
+    if (!isi) return;
+    const key = isi.trim();
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) { window.alert('Format periode salah. Contoh yang benar: 2026-12'); return; }
+    if (periodeList.includes(key)) { window.alert(`Periode ${label(key)} sudah ada.`); setPilih(key); return; }
+    const sumber = [...periodeList].filter(p => p < key).sort().pop() || periodeList[0];
+    const baris = semuaBaris.filter(x => x.data.Periode === sumber).sort((a, b) => a.row_index - b.row_index);
+    if (!baris.length) { window.alert('Belum ada periode sebelumnya untuk disalin. Impor Excel ATR dulu.'); return; }
+    if (!window.confirm(`Buat periode ${label(key)} dengan ${baris.length} orang (disalin dari ${label(sumber)})? Kode harian dikosongkan.`)) return;
+    setSibuk(true); setPesan('');
+    try {
+      await saveMany(MOD_ABSENSI, baris.map((x, i) => ({ row_index: barisIndex(key, i + 1), data: { Periode: key, No: i + 1, Nama: x.data.Nama, Jabatan: x.data.Jabatan, ...(x.data.AMODI ? { AMODI: x.data.AMODI } : {}) } })));
+      setPilih(key); setTab('input'); setPesan(`Periode ${label(key)} dibuat dengan ${baris.length} orang. Silakan isi lewat tab Input harian.`);
+      if (onRefresh) await onRefresh();
+    } catch (e) { window.alert(`Gagal membuat periode: ${e.message}`); } finally { setSibuk(false); }
+  };
+
   const geser = k => { const i = periodeList.indexOf(periode) + k; if (i >= 0 && i < periodeList.length) setPilih(periodeList[i]); };
 
   return (
@@ -292,6 +315,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
           {canWrite && tab === 'kpi' && <button type="button" className="btn light" onClick={() => setAtur(true)}>Atur plan, target &amp; shift</button>}
           {canWrite && tab === 'kpi' && <button type="button" className="btn light" onClick={samakanPlan} title="Isi plan KPI dari menu Database Manpower">Samakan plan dengan Database Manpower</button>}
           {(periode || ytd) && <button type="button" className="btn light" onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>}
+          {canWrite && !ytd && periodeList.length > 0 && <button type="button" className="btn light" disabled={sibuk} onClick={buatPeriode} title="Buat bulan baru tanpa impor Excel"><Icon name="plus" size={15} /> Bulan baru</button>}
           {canWrite && periode && !ytd && <button type="button" className="btn light" onClick={() => setForm({ row_index: null, data: {} })}><Icon name="plus" size={15} /> Orang</button>}
           {canWrite && periode && !ytd && <button type="button" className="btn light" disabled={sibuk} onClick={kirimKeAtr} title="Isi kolom bulan ini di menu ATR dari data absensi"><Icon name="upload" size={15} /> Kirim ke menu ATR</button>}
           {canWrite && <button type="button" className="btn primary" disabled={sibuk} onClick={() => berkas.current && berkas.current.click()}><Icon name="upload" size={15} /> {sibuk ? 'Mengimpor...' : 'Impor Excel ATR'}</button>}
