@@ -254,7 +254,7 @@ function ATRPage({ data, loading, onRefresh, onOpen, canWriteATR }) {
   return <Wrap loading={loading} data={data}>
     <Head title="ATR" sub="Attendance Rate karyawan per bulan dan YTD. Target kehadiran 95%. Karyawan yang sudah resign tidak ditampilkan.">
       {canWriteATR && <button type="button" className="btn primary" onClick={() => setUpd(true)}><Icon name="plus" size={15} /> Update ATR bulanan</button>}
-      {canWriteATR && onOpen && <button type="button" className="btn light" onClick={() => onOpen('Data_ATR', RAW('atr', undefined, 'Semua data ATR'))}>Tabel data</button>}
+      {canWriteATR && onOpen && <button type="button" className="btn light" onClick={() => onOpen('Data_ATR', RAW('absensi', undefined, 'Semua data ATR'))}>Tabel data</button>}
       <Refresh onRefresh={onRefresh} /></Head>
     {upd && <AtrUpdate data={data} onClose={() => setUpd(false)} onSaved={onRefresh} />}
     <Cards items={[{ v: lastI < 0 ? '—' : `${fmt(avg(all.map(r => r.ytd).filter(x => x !== null)), 1)}%`, l: 'Rata-rata ATR YTD', t: 'blue' }, { v: fmt(ok, 0), l: 'Sesuai target', t: 'green', go: () => setTab('ok'), on: tab === 'ok' },
