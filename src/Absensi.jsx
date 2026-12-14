@@ -6,6 +6,7 @@ import { useTabelPintar } from './TabelPintar.jsx';
 import { supabase } from './supabase.js';
 import { DEPT, val } from './utils.js';
 import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
+import AbsensiInput from './AbsensiInput.jsx';
 import { rencanaSinkronAtr } from './sinkronAtr.js';
 import './dashboard.css';
 
@@ -280,6 +281,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
           <div className="seg-tabs" role="group" aria-label="Tampilan">
             <button type="button" aria-pressed={tab === 'matriks'} onClick={() => setTab('matriks')}>{ytd ? 'Rekap per orang' : 'Matriks harian'}</button>
             <button type="button" aria-pressed={tab === 'kpi'} onClick={() => setTab('kpi')}>KPI per grup</button>
+            {canWrite && !ytd && periode && <button type="button" aria-pressed={tab === 'input'} onClick={() => setTab('input')}>Input harian</button>}
           </div>
           {!ytd && periodeList.length > 1 && <>
             <button type="button" className="btn light" onClick={() => geser(1)} disabled={periodeList.indexOf(periode) >= periodeList.length - 1}>‹</button>
@@ -351,6 +353,8 @@ export default function Absensi({ data, loading, canWrite, onRefresh }) {
               <p className="subtle" style={{ padding: '10px 14px 12px' }}>YTD = semua hari dari semua bulan {tahun} yang sudah diimpor ({bulanYtd.map(bln3).join(', ')}), dihitung dengan rumus ATR yang sama. Bulan yang belum diimpor otomatis belum ikut.</p>
             </div>
           )
+        ) : tab === 'input' && canWrite ? (
+          <AbsensiInput orang={orang} periode={periode} onRefresh={onRefresh} onPesan={setPesan} />
         ) : tab === 'matriks' ? (
           <>
             {T.bar}
