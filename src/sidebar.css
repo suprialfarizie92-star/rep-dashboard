@@ -1,0 +1,48 @@
+/* Sidebar berkelompok: judul kelompok, ikon berwarna, favorit, mode ringkas. */
+.nv { padding-bottom:6px; }
+.nv-grup { margin-bottom:6px; }
+.nv-judul { width:100%; display:flex; align-items:center; gap:8px; padding:8px 12px 4px; border:0; background:transparent; color:var(--side-dim); font:800 .5625rem Manrope,sans-serif; letter-spacing:1.3px; text-transform:uppercase; cursor:pointer; text-align:left; }
+.nv-judul.static { cursor:default; }
+.nv-judul:hover:not(.static) { color:#fff; }
+.nv-judul i { width:6px; height:6px; border-radius:50%; flex:0 0 6px; opacity:.85; }
+.nv-chev { margin-left:auto; display:inline-flex; transition:transform .18s; }
+.nv-chev.tutup { transform:rotate(-90deg); }
+.nv-titik { width:7px; height:7px; border-radius:50%; background:#f59e0b; margin-left:4px; }
+.nv-row { position:relative; }
+.nv-row .nav-item svg { color:var(--g, currentColor); flex:0 0 auto; box-sizing:content-box; padding:5px; border-radius:9px; background:color-mix(in srgb, var(--g, #fff) 14%, transparent); transition:background .15s; }
+.nv-row .nav-item:hover svg { background:color-mix(in srgb, var(--g, #fff) 24%, transparent); }
+.nv-row .nav-item.active svg { color:#fff; background:color-mix(in srgb, var(--g, #fff) 42%, transparent); }
+.nv-row .nav-item { gap:10px; }
+.nv-row.on { --bar:var(--g); }
+.nv-row .nav-item.active { box-shadow:none; background:color-mix(in srgb, var(--g, #fff) 13%, transparent); }
+.nv-pin { position:absolute; right:8px; top:50%; transform:translateY(-50%); display:none; align-items:center; justify-content:center; width:22px; height:22px; border-radius:6px; color:var(--side-dim); cursor:pointer; background:rgba(0,0,0,.2); }
+.nv-pin:hover { color:#fbbf24; }
+.nv-pin.aktif { color:#fbbf24; display:inline-flex; }
+.nv-pin.aktif svg { fill:#fbbf24; }
+.nv-row:hover .nv-pin, .nv-pin:focus-visible { display:inline-flex; }
+.nv-row:hover .nav-badge { margin-right:24px; }
+.nv-garis { height:1px; background:var(--side-line); margin:8px 10px; }
+
+/* Mode ringkas: hanya ikon */
+.sidebar.compact { width:68px; flex-basis:68px; padding:20px 8px 14px; }
+.sidebar.compact .sidebar-brand { padding:0 0 18px; justify-content:center; }
+.sidebar.compact .sidebar-brand > div:not(:first-child), .sidebar.compact .sidebar-brand strong, .sidebar.compact .sidebar-brand span { display:none; }
+.sidebar.compact .nav-item { justify-content:center; padding:0; position:relative; }
+.sidebar.compact .nav-item span:not(.nav-badge) { display:none; }
+.sidebar.compact .nav-badge { position:absolute; top:3px; right:5px; margin:0; padding:2px 5px; font-size:.5rem; }
+.sidebar.compact .database-status, .sidebar.compact .user-mini-text { display:none; }
+.sidebar.compact .user-mini { justify-content:center; flex-wrap:wrap; gap:6px; }
+.sidebar.compact .user-mini button { margin:0; }
+.sb-toggle { width:100%; min-height:34px; border:0; background:transparent; color:var(--side-dim); display:flex; align-items:center; gap:10px; padding:0 12px; border-radius:8px; font-size:.6875rem; cursor:pointer; }
+.sb-toggle:hover { background:rgba(255,255,255,.06); color:#fff; }
+.sidebar.compact .sb-toggle { justify-content:center; padding:0; }
+.sidebar.compact .sb-toggle span { display:none; }
+.sidebar.compact .sb-toggle svg { transform:scaleX(-1); }
+
+@media (max-width: 900px) {
+  .nv { display:flex; overflow-x:auto; gap:5px; }
+  .nv-grup { display:flex; gap:5px; margin:0; }
+  .nv-judul, .nv-garis, .nv-pin, .sb-toggle { display:none !important; }
+  .nv-row { flex:0 0 auto; }
+  .sidebar.compact { width:100%; }
+}

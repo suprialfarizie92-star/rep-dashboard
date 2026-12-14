@@ -13,6 +13,9 @@ import Rooster from './Rooster.jsx';
 import DokumenKaryawan from './DokumenKaryawan.jsx';
 import SheReports from './SheReports.jsx';
 import Spip from './Spip.jsx';
+import SidebarNav from './SidebarNav.jsx';
+import { daftarSpip, terapkanUnit, sisaHari as sisaSpipHari } from './spip.js';
+import { adalahMagang } from './absensi.js';
 import Absensi from './Absensi.jsx';
 import Analisis from './Analisis.jsx';
 import Smkp from './Smkp.jsx';
@@ -1056,7 +1059,17 @@ function AppUtama() {
     if (!r.error) setPendaftarBaru(r.count || 0);
   }, [bolehLihatPendaftar]);
   useEffect(() => { muatPendaftarBaru(); const t = setInterval(muatPendaftarBaru, 120000); return () => clearInterval(t); }, [muatPendaftarBaru, activeModule]);
+  const [sbRingkas, setSbRingkas] = useState(() => { try { return localStorage.getItem('rep.nav.ringkas') === '1'; } catch { return false; } });
+  const spipBadge = useMemo(() => terapkanUnit(daftarSpip(overviewData), overviewData).filter(r => { if (r.offHire) return false; const s = sisaSpipHari(r.Expired); return s !== null && s <= 30; }).length, [overviewData]);
+  const absensiBadge = useMemo(() => {
+    if (!(isAdmin || permissions.some(p => p.module_key === 'Data_Absensi' && p.can_write))) return 0;
+    const k = new Date(Date.now() - 86400000); // kemarin: absensi biasanya diisi setelah harinya lewat
+    const per = `${k.getFullYear()}-${String(k.getMonth() + 1).padStart(2, '0')}`; const hari = String(k.getDate());
+    const baris = overviewData.filter(x => x.module === 'Data_Absensi' && x.data?.Periode === per && !adalahMagang(x.data.Jabatan));
+    return baris.length ? baris.filter(x => !String(x.data[hari] ?? '').trim()).length : 0;
+  }, [overviewData, permissions, isAdmin]);
   const lisensiBadge = useMemo(() => licenseExpiringPeople(overviewData, 30), [overviewData]);
+  const badgeMenu = { lisensi: { n: lisensiBadge, title: 'Lisensi yang akan habis dalam 30 hari' }, pendaftaran: { n: pendaftarBaru, title: 'Pendaftar baru yang belum diproses' }, spip: { n: spipBadge, title: 'SPIP expired atau habis dalam 30 hari' }, absensi: { n: absensiBadge, title: 'Orang yang absensinya kemarin belum diisi' } };
   const curNav = NAV.find(n => n.id === activeNav);
   const activeCanWrite = isAdmin || permissions.some(p=>p.module_key===activeModule && p.can_write);
   // Pengingat backup berkala untuk admin (sekali per sesi login).
@@ -1474,7 +1487,7 @@ const saveRecord = async (formData) => {
   if (!profile) return <div className="loading-screen"><div className="spinner"/>Menyiapkan akun...</div>;
 
   return <div className="app-shell">
-    <aside className="sidebar"><div className="sidebar-brand">
+    <aside className={`sidebar${sbRingkas?' compact':''}`}><div className="sidebar-brand">
   <img
   src="/logo-pt-rep.png"
   alt="Logo PT. Ryan Eka Pratama"
@@ -1485,11 +1498,9 @@ const saveRecord = async (formData) => {
     <span>Site Bontang</span>
   </div>
 </div>
-      <nav className="main-nav">{visibleNav.map(item=>{
-        const on = activeModule !== 'Settings' && activeNav === item.id;
-        return <button key={item.id} className={`nav-item ${on?'active':''}`} onClick={()=>openModule((item.id==='absensi' && !isAdmin && !permissions.some(p=>p.module_key==='Data_Absensi'&&p.can_read)) ? 'Data_ATR' : item.modules[0], item.preset||null, item.id)}><Icon name={item.icon}/><span>{item.label}</span>{item.id==='lisensi' && lisensiBadge>0 && <em className="nav-badge">{lisensiBadge}</em>}{item.id==='pendaftaran' && pendaftarBaru>0 && <em className="nav-badge">{pendaftarBaru}</em>}</button>;
-      })}</nav>
-      <div className="sidebar-bottom"><button className={`nav-item ${activeModule==='Settings'?'active':''}`} onClick={()=>setActiveModule('Settings')}><Icon name="settings"/><span>Pengaturan</span></button><div className="database-status"><span className="pulse"/><div><strong>Database online</strong><small>Realtime connected</small></div></div><div className="user-mini"><div className="avatar">{(profile.display_name||profile.username||'U').slice(0,1).toUpperCase()}</div><div className="user-mini-text"><strong>{profile.display_name || profile.username}</strong><small>{String(profile.role || 'viewer').toUpperCase()}</small></div><button title="Keluar" onClick={logout}><Icon name="logout" size={17}/></button></div></div>
+      <SidebarNav items={visibleNav} activeNav={activeNav} settingsAktif={activeModule==='Settings'} compact={sbRingkas} badges={badgeMenu}
+        onOpen={item=>openModule((item.id==='absensi' && !isAdmin && !permissions.some(p=>p.module_key==='Data_Absensi'&&p.can_read)) ? 'Data_ATR' : item.modules[0], item.preset||null, item.id)}/>
+      <div className="sidebar-bottom"><button type="button" className="sb-toggle" title={sbRingkas?'Lebarkan sidebar':'Ringkas sidebar'} onClick={()=>setSbRingkas(v=>{ const n=!v; try{localStorage.setItem('rep.nav.ringkas',n?'1':'0');}catch{} return n; })}><Icon name="panel" size={16}/><span>{sbRingkas?'Lebarkan':'Ringkas sidebar'}</span></button><button className={`nav-item ${activeModule==='Settings'?'active':''}`} onClick={()=>setActiveModule('Settings')}><Icon name="settings"/><span>Pengaturan</span></button><div className="database-status"><span className="pulse"/><div><strong>Database online</strong><small>Realtime connected</small></div></div><div className="user-mini"><div className="avatar">{(profile.display_name||profile.username||'U').slice(0,1).toUpperCase()}</div><div className="user-mini-text"><strong>{profile.display_name || profile.username}</strong><small>{String(profile.role || 'viewer').toUpperCase()}</small></div><button title="Keluar" onClick={logout}><Icon name="logout" size={17}/></button></div></div>
     </aside>
     <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>PT. RYAN EKA PRATAMA</span><b>/</b><strong>{activeModule==='Settings'?'Pengaturan':curNav?.label || activeModule}</strong></div><div className="topbar-right"><span className="secure-label"><Icon name="lock" size={14}/> INTERNAL</span>{activeModule!=='Settings' && <button className="icon-btn refresh-btn" title="Muat ulang" aria-label="Muat ulang" onClick={()=>{ if(versiBaru){ window.location.reload(); return; } setRefreshKey(k=>k+1); (['Dashboard','Training','Lisensi','Rooster','Dokumen','Absensi','Analisis','SMKP_Elemen','Laporan','SPIP','Pendaftaran','Tes','Input','ImporExcel'].includes(activeModule)?loadOverview():loadModule(activeModule)); }}><Icon name="refresh" size={17}/></button>}{isAdmin && PAGE_IMPORT[activeModule] && <button type="button" className="btn light mini" title="Perbarui data menu ini dari file Excel" onClick={openImportFor} disabled={importBusy}><Icon name="upload" size={14}/> Perbarui dari Excel</button>}<CariGlobal data={overviewData} onProfil={setProfilRow} onBuka={(m,f)=>openModule(m,{...f,nav:NAV.find(n=>n.modules.includes(m))?.id})}/><Pengingat data={overviewData} onGo={m=>openModule(m)}/><ModeToggle appearance={appearance}/><button className={`icon-btn ${activeModule==='Settings'?'active':''}`} title="Pengaturan" aria-label="Pengaturan" onClick={()=>setActiveModule('Settings')}><Icon name="settings" size={17}/></button><button type="button" className="icon-btn logout-top" title="Keluar" aria-label="Keluar" onClick={()=>{ if (window.confirm('Keluar dari akun?')) logout(); }}><Icon name="logout" size={17}/></button><div className="top-avatar">{(profile.display_name||'U').slice(0,1).toUpperCase()}</div></div></header>
       {activeModule!=='Settings' && curNav?.modules.length>1 && !(PAGES[activeModule] && !moduleFilter?.raw && curNav.id!=='absensi') && <div className="module-tabs" role="tablist">{curNav.modules.filter(k=>k==='Training'||isAdmin||(k==='Pendaftaran'?bolehKelolaPendaftar:k==='Input'?activeModule==='Input':k==='ImporExcel'?false:permissions.some(p=>p.module_key===(k==='Absensi'?'Data_Absensi':k)&&p.can_read))).map(k=><button key={k} type="button" role="tab" aria-selected={activeModule===k} className={`module-tab ${activeModule===k?'active':''}`} onClick={()=>{ if(k==='Input'){ setInputRow(null); setInputPrefill(null); } openModule(k,null,curNav.id); }}>{TAB_LABEL[k]||MODULES.find(m=>m[0]===k)?.[1]||k}</button>)}</div>}
