@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
 import { MODULES } from './modules.js';
 import { arrangeEmployee, virtualValue } from './employeeColumns.js';
@@ -73,6 +72,7 @@ async function sheetOf(key, type) {
 /** Membuat satu file Excel dari sheet terpilih. Sheet yang gagal dibaca dicatat, tidak menghentikan backup. */
 export async function exportBackup(selected, { full = false, onProgress } = {}) {
   if (!supabase) throw new Error('Supabase belum dikonfigurasi.');
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new(); const used = new Set(['Info Backup']); const info = []; const failed = [];
   const list = ALL_EXPORT.filter(([k]) => selected.includes(k));
   for (let i = 0; i < list.length; i += 1) {

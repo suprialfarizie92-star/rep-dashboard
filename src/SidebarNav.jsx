@@ -5,7 +5,7 @@ import './sidebar.css';
 // Pengelompokan menu sidebar. Menu yang tidak terdaftar di sini masuk "Lainnya".
 export const GRUP_MENU = [
   { id: 'umum', judul: '', warna: '#b6c2d1', ids: ['dashboard'] },
-  { id: 'sdm', judul: 'SDM', warna: '#8fb8f5', ids: ['karyawan', 'lisensi', 'kompetensi', 'kontrak', 'turnover', 'pembinaan', 'dokumen'] },
+  { id: 'sdm', judul: 'SDM', warna: '#8fb8f5', ids: ['karyawan', 'lisensi', 'kompetensi', 'kontrak', 'turnover', 'pembinaan', 'dokumen', 'persetujuan'] },
   { id: 'rekrut', judul: 'Rekrutmen & Pelatihan', warna: '#b8a9f0', ids: ['rekrutmen', 'pendaftaran', 'tes', 'training', 'manpower'] },
   { id: 'hadir', judul: 'Kehadiran', warna: '#86d9b6', ids: ['rooster', 'absensi'] },
   { id: 'ops', judul: 'Operasional & SHE', warna: '#f2b88a', ids: ['unit', 'spip', 'laporan', 'smkp'] },

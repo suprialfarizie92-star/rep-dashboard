@@ -28,6 +28,7 @@ export const NAV = [
   { id: 'rooster', label: 'Rooster', icon: 'attendance', modules: ['Rooster'], perms: ['Data_Karyawan'] },
   { id: 'absensi', label: 'Absensi & ATR', icon: 'attendance', modules: ['Absensi', 'Data_ATR'], perms: ['Data_Absensi', 'Data_ATR'] },
   { id: 'dokumen', label: 'Dokumen Karyawan', icon: 'certificate', modules: ['Dokumen'], perms: ['Data_Dokumen'] },
+  { id: 'persetujuan', label: 'Persetujuan', icon: 'check', modules: ['Persetujuan'] }, // Editor/HR/Admin; aturan di tabel persetujuan
   { id: 'analisis', label: 'Analisis', icon: 'chart', modules: ['Analisis'], perms: ['Data_Karyawan'] },
   { id: 'laporan', label: 'SHE Reports', icon: 'report', modules: ['Laporan'], perms: ['Data_Karyawan'] },
   { id: 'spip', label: 'SPIP', icon: 'audit', modules: ['SPIP'], perms: ['Data_SPIP'] },

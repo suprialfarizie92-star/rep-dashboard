@@ -4,6 +4,7 @@ import { MENU_AKSES, pratinjauAkses, TES_KEY, bacaMenu, bangunBaris, kosongMenu 
 import { ALL_EXPORT, daysSince, exportBackup, fmtTgl, getEvery, lastBackup, setEvery } from './backup.js';
 import { createIsolatedClient, supabase } from './supabase';
 import RiwayatPanel from './RiwayatPanel.jsx';
+import { cekPasswordBaru } from './password.js';
 import { FONT_SIZES, MODES, THEMES } from './appearance.jsx';
 
 const ROLES = [
@@ -217,6 +218,100 @@ function EditAccessModal({ account, isSelf, onClose, onSaved }) {
 
 const blankForm = () => ({ displayName: '', username: '', password: '', role: 'viewer', perms: emptyPerms() });
 
+/* ---------- Akun saya: ganti password ---------- */
+
+function AkunSaya({ profile, onNotice }) {
+  const [f, setF] = useState({ lama: '', baru: '', ulang: '' });
+  const [lihat, setLihat] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const ubah = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const submit = async (e) => {
+    e.preventDefault(); setError('');
+    const salah = cekPasswordBaru(f.baru, f.ulang, f.lama);
+    if (salah) { setError(salah); return; }
+    setBusy(true);
+    try {
+      // Password lama diperiksa lewat client terpisah, supaya sesi yang sedang aktif tidak terganggu.
+      const { data: u } = await supabase.auth.getUser();
+      const email = u?.user?.email;
+      if (!email) throw new Error('Sesi login tidak ditemukan. Silakan masuk ulang.');
+      const cek = await createIsolatedClient().auth.signInWithPassword({ email, password: f.lama });
+      if (cek.error) throw new Error('Password lama tidak sesuai.');
+      const { error: upd } = await supabase.auth.updateUser({ password: f.baru });
+      if (upd) throw new Error(translateAuthError(upd.message));
+      setF({ lama: '', baru: '', ulang: '' });
+      onNotice && onNotice('Password berhasil diganti. Gunakan password baru saat masuk berikutnya.');
+    } catch (err) { setError(err.message || 'Password belum dapat diganti.'); }
+    finally { setBusy(false); }
+  };
+  const tipe = lihat ? 'text' : 'password';
+  return (
+    <section className="panel setting-block" style={{ maxWidth: 560 }}>
+      <h3>Akun saya</h3>
+      <p className="subtle">Masuk sebagai <strong>{profile?.username}</strong> ({String(profile?.role || 'viewer').toUpperCase()}). Ganti password sementara dari Admin dengan password milik Anda sendiri.</p>
+      <form onSubmit={submit}>
+        <div className="field-grid">
+          <label className="field"><span>Password lama</span><input type={tipe} value={f.lama} onChange={e => ubah('lama', e.target.value)} autoComplete="current-password" required /></label>
+          <label className="field"><span>Password baru</span><input type={tipe} value={f.baru} onChange={e => ubah('baru', e.target.value)} autoComplete="new-password" required /><small>Min. 8 karakter: huruf besar, kecil, angka, simbol.</small></label>
+          <label className="field"><span>Ulangi password baru</span><input type={tipe} value={f.ulang} onChange={e => ubah('ulang', e.target.value)} autoComplete="new-password" required /></label>
+        </div>
+        <small><button type="button" className="text-link" style={{ padding: 0 }} onClick={() => setLihat(v => !v)}>{lihat ? 'Sembunyikan password' : 'Tampilkan password'}</button></small>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <div className="settings-actions" style={{ marginTop: 18 }}>
+          <button type="submit" className="btn primary" disabled={busy}><Icon name="lock" size={16} /> {busy ? 'Menyimpan...' : 'Ganti password'}</button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/* ---------- Admin: atur ulang password pengguna lain ---------- */
+
+function ResetPasswordModal({ account, onClose, onDone }) {
+  const [baru, setBaru] = useState('');
+  const [ulang, setUlang] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e) => {
+    e.preventDefault(); setError('');
+    const salah = cekPasswordBaru(baru, ulang);
+    if (salah) { setError(salah); return; }
+    setBusy(true);
+    try {
+      // Mengganti password akun lain butuh kunci service_role, jadi dijalankan di Edge Function (lihat supabase/functions/admin-reset-password).
+      const { data, error: fnErr } = await supabase.functions.invoke('admin-reset-password', { body: { user_id: account.user_id, password: baru } });
+      if (fnErr) {
+        const pesan = await fnErr.context?.json?.().then(j => j?.error).catch(() => null);
+        throw new Error(pesan || (/not found|failed to send|404/i.test(fnErr.message) ? 'Fungsi reset password belum dipasang di Supabase. Lihat supabase/PANDUAN-FITUR-BARU.md.' : fnErr.message));
+      }
+      if (data?.error) throw new Error(data.error);
+      onDone(`Password ${account.username} sudah diatur ulang. Sampaikan password sementara ini secara pribadi dan minta pengguna menggantinya di Akun saya.`);
+    } catch (err) { setError(err.message || 'Password belum dapat diatur ulang.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`Atur ulang password ${account.username}`} onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <form className="record-modal" onSubmit={submit} style={{ maxWidth: 460 }}>
+        <div className="modal-head">
+          <div><div className="eyebrow muted">ATUR ULANG PASSWORD</div><h2>{account.display_name || account.username}</h2></div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><Icon name="close" /></button>
+        </div>
+        <div className="modal-body">
+        <p className="subtle">Akun <strong>{account.username}</strong>. Password lama tidak bisa dipakai lagi setelah ini.</p>
+        <label className="field"><span>Password sementara baru</span><input type="text" value={baru} onChange={e => setBaru(e.target.value)} autoComplete="off" required /></label>
+        <label className="field"><span>Ulangi</span><input type="text" value={ulang} onChange={e => setUlang(e.target.value)} autoComplete="off" required /></label>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="btn light" onClick={onClose}>Batal</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan...' : 'Atur ulang'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function AccountSettings({ profile, onNotice }) {
   const [accounts, setAccounts] = useState([]);
   const [listLoading, setListLoading] = useState(true);
@@ -227,6 +322,7 @@ function AccountSettings({ profile, onNotice }) {
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
   const [editing, setEditing] = useState(null);
+  const [resetting, setResetting] = useState(null);
 
   const loadAccounts = useCallback(async () => {
     setListLoading(true); setListError('');
@@ -332,12 +428,14 @@ function AccountSettings({ profile, onNotice }) {
               <div className="account-meta"><strong>{a.display_name || a.username}</strong><small>{a.username} · {countMenus(a)}</small></div>
               <span className="role-badge" data-role={a.role}>{a.role.toUpperCase()}</span>
               <button type="button" className="icon-btn" title="Atur akses" aria-label={`Atur akses ${a.username}`} onClick={() => setEditing(a)}><Icon name="edit" size={16} /></button>
+              {a.user_id !== profile?.user_id && <button type="button" className="icon-btn" title="Atur ulang password" aria-label={`Atur ulang password ${a.username}`} onClick={() => setResetting(a)}><Icon name="lock" size={16} /></button>}
             </div>
           ))}
         </div>
         <PetaAkses accounts={accounts} />
       </section>
 
+      {resetting && <ResetPasswordModal account={resetting} onClose={() => setResetting(null)} onDone={msg => { setResetting(null); onNotice(msg); }} />}
       {editing && (
         <EditAccessModal
           account={editing}
@@ -361,6 +459,24 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
   const [bkBusy, setBkBusy] = useState('');
   const [every, setEveryState] = useState(() => getEvery());
   const [last, setLast] = useState(() => lastBackup());
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveHasil, setDriveHasil] = useState(null);
+  // Backup ke Google Drive lewat Edge Function backup-drive (sama dengan jadwal mingguan otomatis).
+  const backupDrive = async () => {
+    if (driveBusy) return;
+    setDriveBusy(true); setDriveHasil(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('backup-drive', { body: {} });
+      if (error) {
+        const pesan = await error.context?.json?.().then(j => j?.error).catch(() => null);
+        throw new Error(pesan || (/not found|failed to send|404/i.test(error.message) ? 'Fungsi backup-drive belum dipasang di Supabase. Lihat supabase/PANDUAN-FITUR-BARU.md.' : error.message));
+      }
+      if (data?.error) throw new Error(data.error);
+      setDriveHasil({ ok: true, file: data.file, url: data.url, baris: data.baris });
+      onNotice && onNotice(`Backup ke Google Drive berhasil: ${data.file}.`);
+    } catch (e) { setDriveHasil({ ok: false, pesan: e.message || 'Backup gagal.' }); }
+    finally { setDriveBusy(false); }
+  };
   const runBackup = async (keys, full) => {
     if (bkBusy) return;
     setBkBusy('Menyiapkan...');
@@ -391,6 +507,16 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
           onClick={() => setTab('appearance')}
         >
           <Icon name="palette" size={16} /> Tampilan
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'akun'}
+          className={`settings-tab ${tab === 'akun' ? 'active' : ''}`}
+          onClick={() => setTab('akun')}
+        >
+          <Icon name="lock" size={16} /> Akun saya
         </button>
 
         {isAdmin && (
@@ -430,7 +556,9 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
         )}
       </div>
 
-            {tab === 'appearance' || !isAdmin ? (
+            {tab === 'akun' ? (
+        <AkunSaya profile={profile} onNotice={onNotice} />
+      ) : tab === 'appearance' || !isAdmin ? (
         <AppearanceSettings appearance={appearance} />
       ) : tab === 'riwayat' ? (
         <RiwayatPanel onNotice={onNotice} />
@@ -455,6 +583,19 @@ export default function SettingsPage({ appearance, isAdmin, profile, onNotice, o
             </label>
             <button type="button" className="btn primary" disabled={!!bkBusy} onClick={() => runBackup(ALL_EXPORT.map(([k]) => k), true)}>
               <Icon name="download" size={16} /> {bkBusy ? bkBusy : 'Backup Lengkap Sekarang'}
+            </button>
+          </div>
+
+          <div style={{ marginTop: 12, padding: '14px 16px', borderRadius: 10, border: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+            <div style={{ flex: '1 1 260px' }}>
+              <strong>Backup otomatis ke Google Drive</strong>
+              <div className="subtle" style={{ marginTop: 4 }}>Berjalan sendiri setiap Senin pukul 03.00 WITA ke folder "Backup REP Dashboard" (12 backup terakhir disimpan). Tombol ini menjalankannya sekarang juga.</div>
+              {driveHasil && (driveHasil.ok
+                ? <div className="subtle" role="status" style={{ marginTop: 6 }}>Tersimpan: {driveHasil.url ? <a href={driveHasil.url} target="_blank" rel="noopener noreferrer">{driveHasil.file}</a> : driveHasil.file} ({driveHasil.baris} baris data).</div>
+                : <div className="form-error" role="alert" style={{ marginTop: 6 }}>{driveHasil.pesan}</div>)}
+            </div>
+            <button type="button" className="btn light" disabled={driveBusy} onClick={backupDrive}>
+              <Icon name="upload" size={16} /> {driveBusy ? 'Mengunggah ke Drive...' : 'Backup ke Drive sekarang'}
             </button>
           </div>
 

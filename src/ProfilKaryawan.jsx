@@ -66,6 +66,35 @@ function RiwayatPerubahan({ row }) {
   );
 }
 
+// Kartu QR: dipindai pengawas di lapangan untuk langsung membuka profil ini (tetap harus login).
+// Isi QR hanya alamat aplikasi + AMODI/NRP, tanpa data pribadi.
+export const tautanProfil = id => `${window.location.origin}/?profil=${encodeURIComponent(id)}`;
+
+function KartuQr({ id, nama, jabatan }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let on = true;
+    import('qrcode').then(m => m.default.toDataURL(tautanProfil(id), { margin: 1, width: 220, errorCorrectionLevel: 'M' })).then(u => { if (on) setSrc(u); }).catch(() => {});
+    return () => { on = false; };
+  }, [id]);
+  const cetak = () => {
+    const w = window.open('', '_blank', 'width=420,height=560');
+    if (!w) return;
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    w.document.write(`<!doctype html><html><head><title>Kartu QR ${esc(nama)}</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;margin:0;padding:24px}.k{border:1px solid #999;border-radius:12px;padding:16px 20px;text-align:center;width:240px}img{width:200px;height:200px}h3{margin:8px 0 2px;font-size:15px}p{margin:0;font-size:12px;color:#444}small{display:block;margin-top:8px;font-size:10px;color:#666}</style></head><body><div class="k"><strong style="font-size:12px">PT. RYAN EKA PRATAMA</strong><br><img src="${src}" alt="QR"><h3>${esc(nama)}</h3><p>${esc(jabatan)}</p><p>AMODI/NRP: ${esc(id)}</p><small>Pindai untuk melihat status lisensi &amp; kompetensi (perlu login)</small></div><script>onload=()=>{print()}<\/script></body></html>`);
+    w.document.close();
+  };
+  return (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+      {src ? <img src={src} alt={`QR profil ${nama}`} width={160} height={160} style={{ background: '#fff', borderRadius: 8, padding: 4 }} /> : <div className="spinner" />}
+      <div style={{ display: 'grid', gap: 8, maxWidth: 320 }}>
+        <span className="subtle">Tempel di helm, ID card, atau kendaraan. Saat dipindai, profil ini terbuka setelah pengawas login.</span>
+        <div><button type="button" className="btn light mini" onClick={cetak} disabled={!src}>Cetak kartu QR</button></div>
+      </div>
+    </div>
+  );
+}
+
 export default function ProfilKaryawan({ row, data, onClose, isAdmin = false }) {
   const d = row.data || {};
   const nama = teks(val(d, 'Nama', 'Nama Karyawan'));
@@ -131,6 +160,7 @@ export default function ProfilKaryawan({ row, data, onClose, isAdmin = false }) 
     ['Umur', String(virtualValue('#umur', d, 0) || '')], ['Contact person', val(d, 'Contact Person', 'CP')], ['Contact darurat', val(d, 'HP Istri', 'Contact Darurat', 'Kontak Darurat')]
   ].filter(([, v]) => v !== undefined && v !== '' && v !== '—' && v !== '-');
   const sisa = x => Math.round((x - t0) / DAY);
+  const idQr = String(val(d, 'AMODI', 'Amodi', 'NRP AMODI', 'NRP') ?? '').trim();
   const ini = nama.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
   const dokKunci = dok ? Object.keys(dok).filter(k => k !== 'AMODI' && k !== 'Nama' && tautanAman(dok[k])).sort() : [];
   const doneT = training ? training.filter(x => x.tgl).length : 0;
@@ -145,6 +175,8 @@ export default function ProfilKaryawan({ row, data, onClose, isAdmin = false }) 
         </div>
         <div className="pf-body">
           <Bagian judul="Data kerja"><div className="pf-kv">{baris.map(([k, v]) => <div key={k}><em>{k}</em><span>{String(v)}</span></div>)}</div></Bagian>
+
+          {idQr && <Bagian judul="Kartu QR" sub="untuk pengecekan di lapangan"><KartuQr id={idQr} nama={nama} jabatan={teks(val(d, 'Jabatan'))} /></Bagian>}
 
           <Bagian judul="Lisensi" sub={`${lisensi.length} dokumen`}>
             {lisensi.length ? <table className="ttable"><thead><tr><th>Jenis</th><th>Berlaku s.d.</th><th>Sisa</th><th>Status</th><th>Berkas</th></tr></thead><tbody>

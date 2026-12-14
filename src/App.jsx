@@ -1,36 +1,41 @@
 import { useKolomTetap } from './kolomTetap.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+// Library Excel cukup besar: baru dimuat saat impor/ekspor dipakai, bukan saat aplikasi dibuka.
+const muatXlsx = () => import('xlsx');
 import { isSupabaseConfigured, supabase } from './supabase';
 import Icon from './Icon.jsx';
 import { MODULES } from './modules.js';
 import { ModeToggle, ThemeDots, useAppearance } from './appearance.jsx';
-import SettingsPage from './Settings.jsx';
 import Dashboard from './Dashboard.jsx';
-import Training from './Training.jsx';
-import Lisensi from './Lisensi.jsx';
-import Rooster from './Rooster.jsx';
-import DokumenKaryawan from './DokumenKaryawan.jsx';
-import SheReports from './SheReports.jsx';
-import Spip from './Spip.jsx';
 import SidebarNav from './SidebarNav.jsx';
 import { daftarSpip, terapkanUnit, sisaHari as sisaSpipHari } from './spip.js';
 import { adalahMagang } from './absensi.js';
-import Absensi from './Absensi.jsx';
-import Analisis from './Analisis.jsx';
-import Smkp from './Smkp.jsx';
 import Laporan from './Laporan.jsx';
-import TesHR from './TesHR.jsx';
-import TesKandidat from './TesKandidat.jsx';
-import Daftar from './Daftar.jsx';
-import Pendaftaran from './Pendaftaran.jsx';
 import { NAV, TAB_LABEL } from './nav.js';
+import { bacaCache, bacaProfilCache, hapusCache, simpanCache, simpanProfilCache, terapkanPerubahan } from './dataCache.js';
+import { bacaAntrean, ringkasGagal, useSinkronAbsensi } from './offlineAbsensi.js';
+// Halaman dimuat saat dibuka (bukan semuanya sekaligus) supaya aplikasi cepat terbuka, terutama di HP.
+const SettingsPage = React.lazy(() => import('./Settings.jsx'));
+const Training = React.lazy(() => import('./Training.jsx'));
+const Lisensi = React.lazy(() => import('./Lisensi.jsx'));
+const Rooster = React.lazy(() => import('./Rooster.jsx'));
+const DokumenKaryawan = React.lazy(() => import('./DokumenKaryawan.jsx'));
+const SheReports = React.lazy(() => import('./SheReports.jsx'));
+const Spip = React.lazy(() => import('./Spip.jsx'));
+const Absensi = React.lazy(() => import('./Absensi.jsx'));
+const Analisis = React.lazy(() => import('./Analisis.jsx'));
+const Smkp = React.lazy(() => import('./Smkp.jsx'));
+const TesHR = React.lazy(() => import('./TesHR.jsx'));
+const TesKandidat = React.lazy(() => import('./TesKandidat.jsx'));
+const Daftar = React.lazy(() => import('./Daftar.jsx'));
+const Pendaftaran = React.lazy(() => import('./Pendaftaran.jsx'));
+const InputData = React.lazy(() => import('./InputData.jsx'));
+const ProfilKaryawan = React.lazy(() => import('./ProfilKaryawan.jsx'));
+const Persetujuan = React.lazy(() => import('./Persetujuan.jsx'));
 import { licenseExpiringPeople } from './utils.js';
-import InputData from './InputData.jsx';
 import UnitForm, { UNIT_MODULES } from './UnitForm.jsx';
 import { backupReminder } from './backup.js';
 import FotoKartu, { ambil as ambilKolom } from './FotoKartu.jsx';
-import ProfilKaryawan from './ProfilKaryawan.jsx';
 import CariGlobal from './CariGlobal.jsx';
 import ColumnFilter, { urutNilai } from './ColumnFilter.jsx';
 import FilterHp from './FilterHp.jsx';
@@ -223,7 +228,7 @@ if (moduleKey === 'Data_Rekrutmen') {
 }
 
 
-function parseWorkbookSheet(sheet, moduleKey) {
+function parseWorkbookSheet(XLSX, sheet, moduleKey) {
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, raw: true, blankrows: false });
   const specialTna = moduleKey === 'TNA_Plan' || moduleKey === 'TNA_Realisasi';
   const headers = makeHeaders(rows, moduleKey);
@@ -252,6 +257,7 @@ function Login({ onLogin, busy, error, appearance }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [lihatSandi, setLihatSandi] = useState(false);
+  const [lupa, setLupa] = useState(false);
   const submit = (event) => {
     event.preventDefault();
     onLogin(username.trim(), password);
@@ -282,6 +288,8 @@ function Login({ onLogin, busy, error, appearance }) {
             </button></span></label>
           {error && <div className="form-error" role="alert">{error}</div>}
           <button className="btn primary full" type="submit" disabled={busy}>{busy ? 'Memeriksa...' : 'Masuk'}</button>
+          <button type="button" className="text-link" style={{ justifySelf: 'center', padding: 0 }} aria-expanded={lupa} onClick={() => setLupa(v => !v)}>Lupa password?</button>
+          {lupa && <p className="subtle" role="status" style={{ margin: 0 }}>Akun aplikasi ini tidak memakai email, jadi password tidak bisa dikirim ulang lewat email. Hubungi Admin: Admin dapat mengatur password baru untuk Anda di Pengaturan → Akun pengguna. Setelah masuk, ganti password itu di Pengaturan → Akun saya.</p>}
         </form>
       </div>
     </main>
@@ -689,7 +697,8 @@ const alignOf = (col) => {
   const label = MODULES.find(x => x[0] === module)?.[1] || module;
 
   // Unduh tabel persis seperti yang tampil sekarang: baris sesudah filter dan pencarian, semua kolom (bukan hanya yang muat di layar).
-  const unduhTampilan = () => {
+  const unduhTampilan = async () => {
+    const XLSX = await muatXlsx();
     const kolom = columns.filter(c => c !== '#no');
     const kepala = ['No', ...kolom.map(labelKolom)];
     const isi = filtered.map((row, i) => [
@@ -1049,10 +1058,19 @@ function AppUtama() {
   const bolehMenu = id => permissions.some(p => p.module_key === `menu:${id}` && p.can_read);
   // Pendaftaran: Admin; HR yang boleh baca Data_Rekrutmen; Editor yang diberi izin tulis Data_Rekrutmen.
   const bolehKelolaPendaftar = isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Data_Rekrutmen' && p.can_read)) || (profile?.role === 'editor' && permissions.some(p => p.module_key === 'Data_Rekrutmen' && p.can_write));
-  const canSee = item => item.id === 'dashboard' || (item.id === 'pendaftaran' ? bolehKelolaPendaftar : item.id === 'tes' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Tes_Teori' && p.can_write))) : isAdmin || (punyaBarisMenu ? (bolehMenu(item.id) || (item.id === 'absensi' && bolehMenu('atr'))) : (item.id === 'input' ? permissions.some(p => p.module_key === 'Data_Karyawan' && p.can_write) : (item.perms || item.modules).some(k => permissions.some(p => p.module_key === k && p.can_read)))));
+  const canSee = item => item.id === 'dashboard' || (item.id === 'persetujuan' ? ['admin','hr','editor'].includes(profile?.role) : item.id === 'pendaftaran' ? bolehKelolaPendaftar : item.id === 'tes' ? (isAdmin || (profile?.role === 'hr' && permissions.some(p => p.module_key === 'Tes_Teori' && p.can_write))) : isAdmin || (punyaBarisMenu ? (bolehMenu(item.id) || (item.id === 'absensi' && bolehMenu('atr'))) : (item.id === 'input' ? permissions.some(p => p.module_key === 'Data_Karyawan' && p.can_write) : (item.perms || item.modules).some(k => permissions.some(p => p.module_key === k && p.can_read)))));
   const visibleNav = NAV.filter(canSee);
   // Jumlah pendaftar online yang belum diproses (hanya Admin dan HR yang bisa membacanya).
   const [pendaftarBaru, setPendaftarBaru] = useState(0);
+  // Jumlah pengajuan yang menunggu keputusan peran ini (HR: tahap 1, Admin: tahap 1 dan 2).
+  const [persetujuanBaru, setPersetujuanBaru] = useState(0);
+  const muatPersetujuanBaru = useCallback(async () => {
+    const peran = profile?.role;
+    if (!['hr','admin'].includes(peran)) return;
+    const r = await supabase.from('persetujuan').select('id', { count: 'exact', head: true }).in('status', peran === 'admin' ? ['menunggu','disetujui_hr'] : ['menunggu']);
+    if (!r.error) setPersetujuanBaru(r.count || 0);
+  }, [profile?.role]);
+  useEffect(() => { muatPersetujuanBaru(); const t = setInterval(muatPersetujuanBaru, 120000); return () => clearInterval(t); }, [muatPersetujuanBaru, activeModule]);
   const bolehLihatPendaftar = bolehKelolaPendaftar;
   const muatPendaftarBaru = useCallback(async () => {
     if (!bolehLihatPendaftar) return;
@@ -1069,8 +1087,26 @@ function AppUtama() {
     const baris = overviewData.filter(x => x.module === 'Data_Absensi' && x.data?.Periode === per && !adalahMagang(x.data.Jabatan));
     return baris.length ? baris.filter(x => !String(x.data[hari] ?? '').trim()).length : 0;
   }, [overviewData, permissions, isAdmin]);
+  // Membuka profil dari kartu QR (alamat /?profil=AMODI). Parameter dihapus dari alamat setelah dipakai.
+  useEffect(() => {
+    if (!overviewData.length) return;
+    const qs = new URLSearchParams(window.location.search);
+    const id = (qs.get('profil') || '').trim().toUpperCase();
+    if (!id) return;
+    const cocok = x => Object.keys(x.data || {}).some(k => /^(amodi|nrp amodi|nrp)$/i.test(String(k).trim()) && String(x.data[k] ?? '').trim().toUpperCase() === id);
+    const row = overviewData.find(x => x.module === 'Data_Karyawan' && cocok(x));
+    qs.delete('profil');
+    window.history.replaceState(null, '', `${window.location.pathname}${qs.toString() ? `?${qs}` : ''}${window.location.hash}`);
+    if (row) setProfilRow(row); else setNotice(`Karyawan dengan AMODI/NRP ${id} tidak ditemukan atau akun ini tidak punya akses Data Karyawan.`);
+  }, [overviewData]);
   const lisensiBadge = useMemo(() => licenseExpiringPeople(overviewData, 30), [overviewData]);
   const bisaTulisAbsensi = isAdmin || permissions.some(p => p.module_key === 'Data_Absensi' && p.can_write);
+  // Absensi yang diisi saat tanpa sinyal dikirim otomatis begitu online.
+  const loadOverviewRef = useRef(null);
+  useSinkronAbsensi(bisaTulisAbsensi ? session?.user?.id : null, h => {
+    setNotice(`${h.terkirim} isian absensi yang tersimpan di perangkat sudah terkirim.${ringkasGagal(h.gagal)}`);
+    loadOverviewRef.current?.();
+  });
   const aksiCepat = useMemo(() => {
     const navAksi = visibleNav.map(it => ({ id: `nav-${it.id}`, label: `Buka ${it.label}`, kata: it.id, ikon: '›', utama: it.id === 'dashboard', run: () => openModule((it.id === 'absensi' && !isAdmin && !permissions.some(p => p.module_key === 'Data_Absensi' && p.can_read)) ? 'Data_ATR' : it.modules[0], it.preset || null, it.id) }));
     const khusus = [];
@@ -1084,7 +1120,7 @@ function AppUtama() {
     khusus.push({ id: 'setelan', label: 'Buka Pengaturan', kata: 'setting akun akses riwayat tema', ikon: '⚙', run: () => setActiveModule('Settings') });
     return [...khusus, ...navAksi];
   }, [visibleNav, isAdmin, permissions, bisaTulisAbsensi, bolehKelolaPendaftar]); // eslint-disable-line react-hooks/exhaustive-deps
-  const badgeMenu = { lisensi: { n: lisensiBadge, title: 'Lisensi yang akan habis dalam 30 hari' }, pendaftaran: { n: pendaftarBaru, title: 'Pendaftar baru yang belum diproses' }, spip: { n: spipBadge, title: 'SPIP expired atau habis dalam 30 hari' }, absensi: { n: absensiBadge, title: 'Orang yang absensinya kemarin belum diisi' } };
+  const badgeMenu = { persetujuan: { n: persetujuanBaru, title: 'Pengajuan yang menunggu keputusan Anda' }, lisensi: { n: lisensiBadge, title: 'Lisensi yang akan habis dalam 30 hari' }, pendaftaran: { n: pendaftarBaru, title: 'Pendaftar baru yang belum diproses' }, spip: { n: spipBadge, title: 'SPIP expired atau habis dalam 30 hari' }, absensi: { n: absensiBadge, title: 'Orang yang absensinya kemarin belum diisi' } };
   const curNav = NAV.find(n => n.id === activeNav);
   const activeCanWrite = isAdmin || permissions.some(p=>p.module_key===activeModule && p.can_write);
   // Pengingat backup berkala untuk admin (sekali per sesi login).
@@ -1100,6 +1136,7 @@ const exportAllData = async (selectedModules = []) => {
   setExportBusy(true);
 
   try {
+    const XLSX = await muatXlsx();
     const workbook = XLSX.utils.book_new();
     const usedSheetNames = new Set();
 
@@ -1170,12 +1207,18 @@ const exportAllData = async (selectedModules = []) => {
   }
 };
   
+  const sesiUserRef = useRef(null);
   const loadProfile = useCallback(async (user) => {
     if (!user) { setProfile(null); setPermissions([]); return; }
-    const [{ data: prof }, { data: perms }] = await Promise.all([
+    const [{ data: prof, error: e1 }, { data: perms, error: e2 }] = await Promise.all([
       supabase.from('profiles').select('user_id,username,display_name,role').eq('user_id', user.id).maybeSingle(),
       supabase.from('module_permissions').select('module_key,can_read,can_write').eq('user_id', user.id)
     ]);
+    if (e1 || e2) {
+      // Tanpa sinyal: pakai profil & izin terakhir yang tersimpan di perangkat agar menu tetap sama.
+      const c = await bacaProfilCache(user.id);
+      if (c?.profile) { setProfile(c.profile); setPermissions(c.permissions || []); return; }
+    } else if (prof) simpanProfilCache(user.id, prof, perms || []);
     setProfile(prof || { user_id: user.id, username: user.email?.split('@')[0] || 'user', display_name: user.user_metadata?.display_name || user.email?.split('@')[0] || 'Pengguna', role: 'viewer' });
     setPermissions(perms || []);
   }, []);
@@ -1185,10 +1228,15 @@ const exportAllData = async (selectedModules = []) => {
     let mounted = true;
     supabase.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
+      sesiUserRef.current = data.session?.user?.id || null;
       setSession(data.session);
       if (data.session?.user) await loadProfile(data.session.user);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      // Sesi berakhir atau berganti akun (mis. token habis, keluar di tab lain): jangan biarkan data akun lama tampil.
+      const idBaru = nextSession?.user?.id || null;
+      if (sesiUserRef.current && sesiUserRef.current !== idBaru) { jumlahOverviewRef.current = 0; setOverviewData([]); setRows([]); }
+      sesiUserRef.current = idBaru;
       setSession(nextSession);
       if (nextSession?.user) setTimeout(() => loadProfile(nextSession.user), 0);
       else { setProfile(null); setPermissions([]); }
@@ -1196,26 +1244,37 @@ const exportAllData = async (selectedModules = []) => {
     return () => { mounted = false; listener.subscription.unsubscribe(); };
   }, [loadProfile]);
 
+  // Jumlah baris yang sedang tampil: bila sudah ada (dari salinan di perangkat), muat ulang berjalan di latar belakang tanpa layar "memuat".
+  const jumlahOverviewRef = useRef(0);
+  const activeModuleRef = useRef(activeModule);
+  useEffect(() => { activeModuleRef.current = activeModule; }, [activeModule]);
+  const memuatRef = useRef(false);       // sedang memuat semua data
+  const memuatUlangRef = useRef(false);  // ada perubahan realtime selama memuat → muat sekali lagi
+  useEffect(() => { jumlahOverviewRef.current = overviewData.length; }, [overviewData]);
   const loadOverview = useCallback(async () => {
     if (!session?.user) return;
-    setOverviewLoading(true);
+    if (!jumlahOverviewRef.current) setOverviewLoading(true);
+    memuatRef.current = true; memuatUlangRef.current = false;
     let all = [];
     let from = 0;
     let failed = false;
     for (;;) {
-      const { data, error } = await supabase.from('app_data').select('module,row_index,data').order('id', { ascending: true }).range(from, from + 999);
+      const { data, error } = await supabase.from('app_data').select('id,module,row_index,data,updated_at').order('id', { ascending: true }).range(from, from + 999);
       if (error) { failed = true; break; }
       all = all.concat(data || []);
       if (!data || data.length < 1000) break;
       from += 1000;
     }
-    if (!failed) setOverviewData(all);
+    if (!failed) { setOverviewData(all); simpanCache(session.user.id, all); }
+    memuatRef.current = false;
     setOverviewLoading(false);
+    if (memuatUlangRef.current) { memuatUlangRef.current = false; loadOverviewRef.current?.(); }
   }, [session]);
+  loadOverviewRef.current = loadOverview;
 
   
 const loadModule = useCallback(async (moduleKey) => {
-  if (!session?.user || moduleKey === 'Dashboard' || moduleKey === 'Settings' || moduleKey === 'Training' || moduleKey === 'Lisensi' || moduleKey === 'Rooster' || moduleKey === 'Dokumen' || moduleKey === 'Absensi' || moduleKey === 'Analisis' || moduleKey === 'Tes' || moduleKey === 'Pendaftaran' || moduleKey === 'Input' || moduleKey === 'SMKP_Elemen' || moduleKey === 'Laporan' || moduleKey === 'SPIP' || moduleKey === 'ImporExcel') return;
+  if (!session?.user || moduleKey === 'Dashboard' || moduleKey === 'Settings' || moduleKey === 'Training' || moduleKey === 'Lisensi' || moduleKey === 'Rooster' || moduleKey === 'Dokumen' || moduleKey === 'Absensi' || moduleKey === 'Analisis' || moduleKey === 'Tes' || moduleKey === 'Pendaftaran' || moduleKey === 'Input' || moduleKey === 'SMKP_Elemen' || moduleKey === 'Laporan' || moduleKey === 'SPIP' || moduleKey === 'ImporExcel' || moduleKey === 'Persetujuan') return;
 
   setLoading(true);
 
@@ -1247,7 +1306,14 @@ const loadModule = useCallback(async (moduleKey) => {
 
   useEffect(() => {
     if (!session?.user) return;
-    loadOverview();
+    let batal = false;
+    // Tampilkan salinan terakhir di perangkat lebih dulu (bila ada), lalu ambil data terbaru dari server.
+    bacaCache(session.user.id).then(c => {
+      if (batal) return;
+      if (c?.rows?.length && !jumlahOverviewRef.current) { jumlahOverviewRef.current = c.rows.length; setOverviewData(c.rows); }
+      loadOverview();
+    });
+    return () => { batal = true; };
   }, [session, loadOverview]);
 
   useEffect(() => {
@@ -1256,16 +1322,29 @@ const loadModule = useCallback(async (moduleKey) => {
 
   useEffect(() => {
     if (!session?.user) return;
+    // Perubahan dari komputer lain dikumpulkan sebentar lalu diterapkan sekaligus: hanya baris yang berubah,
+    // bukan mengunduh ulang semua data. Bila perubahannya sangat banyak (mis. impor Excel), data dimuat ulang penuh.
+    let antrean = [];
+    let timer = null;
+    const proses = () => {
+      timer = null;
+      const evs = antrean; antrean = [];
+      if (!evs.length) return;
+      const aktif = activeModuleRef.current;
+      if (evs.some(e => (e.new?.module || e.old?.module) === aktif)) loadModule(aktif);
+      if (memuatRef.current) { memuatUlangRef.current = true; return; } // sedang muat penuh: ulangi setelah selesai supaya perubahan ini tidak tertimpa
+      if (evs.length > 300) { loadOverview(); return; }
+      setOverviewData(cur => { const hasil = evs.reduce(terapkanPerubahan, cur); simpanCache(session.user.id, hasil); return hasil; });
+    };
     const channel = supabase.channel('rep-dashboard-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data' }, payload => {
-        const changedModule = payload.new?.module || payload.old?.module;
-        if (!changedModule) return;
-        if (changedModule === activeModule) loadModule(activeModule);
-        loadOverview();
+        if (!(payload.new?.module || payload.old?.module)) return;
+        antrean.push(payload);
+        if (!timer) timer = setTimeout(proses, 500);
       })
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [session, activeModule, loadModule, loadOverview]);
+    return () => { if (timer) { clearTimeout(timer); proses(); } supabase.removeChannel(channel); };
+  }, [session, loadModule, loadOverview]);
 
   const handleLogin = async (username, password) => {
     setAuthBusy(true); setAuthError('');
@@ -1276,7 +1355,7 @@ const loadModule = useCallback(async (moduleKey) => {
     setAuthBusy(false);
   };
 
-  const logout = async () => { await supabase.auth.signOut(); openModule('Dashboard'); setRows([]); };
+  const logout = async () => { if (bacaAntrean().length && !window.confirm(`Masih ada ${bacaAntrean().length} isian absensi di perangkat ini yang belum terkirim (menunggu sinyal). Bila keluar sekarang, isian itu tetap tersimpan dan akan dikirim oleh akun berikutnya yang masuk di perangkat ini. Keluar?`)) return; await hapusCache(); await supabase.auth.signOut(); openModule('Dashboard'); setRows([]); setOverviewData([]); };
 
 
 const openImport = () => { importOnlyRef.current = null; fileInputRef.current?.click(); };
@@ -1306,6 +1385,7 @@ const importWorkbook = async (file, only = null) => {
   setImportStatus('Membaca workbook...');
 
   try {
+    const XLSX = await muatXlsx();
     const buffer = await file.arrayBuffer();
     const workbook = XLSX.read(buffer, {
       type: 'array',
@@ -1320,7 +1400,7 @@ const importWorkbook = async (file, only = null) => {
 
       if (!sheet) continue;
 
-      const parsed = parseWorkbookSheet(sheet, moduleKey);
+      const parsed = parseWorkbookSheet(XLSX, sheet, moduleKey);
 
       if (!parsed.length) {
         throw new Error(
@@ -1517,16 +1597,16 @@ const saveRecord = async (formData) => {
         onOpen={item=>openModule((item.id==='absensi' && !isAdmin && !permissions.some(p=>p.module_key==='Data_Absensi'&&p.can_read)) ? 'Data_ATR' : item.modules[0], item.preset||null, item.id)}/>
       <div className="sidebar-bottom"><button type="button" className="sb-toggle" title={sbRingkas?'Lebarkan sidebar':'Ringkas sidebar'} onClick={()=>setSbRingkas(v=>{ const n=!v; try{localStorage.setItem('rep.nav.ringkas',n?'1':'0');}catch{} return n; })}><Icon name="panel" size={16}/><span>{sbRingkas?'Lebarkan':'Ringkas sidebar'}</span></button><button className={`nav-item ${activeModule==='Settings'?'active':''}`} onClick={()=>setActiveModule('Settings')}><Icon name="settings"/><span>Pengaturan</span></button><div className="database-status"><span className="pulse"/><div><strong>Database online</strong><small>Realtime connected</small></div></div><div className="user-mini"><div className="avatar">{(profile.display_name||profile.username||'U').slice(0,1).toUpperCase()}</div><div className="user-mini-text"><strong>{profile.display_name || profile.username}</strong><small>{String(profile.role || 'viewer').toUpperCase()}</small></div><button title="Keluar" onClick={logout}><Icon name="logout" size={17}/></button></div></div>
     </aside>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>PT. RYAN EKA PRATAMA</span><b>/</b><strong>{activeModule==='Settings'?'Pengaturan':curNav?.label || activeModule}</strong></div><div className="topbar-right"><span className="secure-label"><Icon name="lock" size={14}/> INTERNAL</span>{activeModule!=='Settings' && <button className="icon-btn refresh-btn" title="Muat ulang" aria-label="Muat ulang" onClick={()=>{ if(versiBaru){ window.location.reload(); return; } setRefreshKey(k=>k+1); (['Dashboard','Training','Lisensi','Rooster','Dokumen','Absensi','Analisis','SMKP_Elemen','Laporan','SPIP','Pendaftaran','Tes','Input','ImporExcel'].includes(activeModule)?loadOverview():loadModule(activeModule)); }}><Icon name="refresh" size={17}/></button>}{isAdmin && PAGE_IMPORT[activeModule] && <button type="button" className="btn light mini" title="Perbarui data menu ini dari file Excel" onClick={openImportFor} disabled={importBusy}><Icon name="upload" size={14}/> Perbarui dari Excel</button>}<CariGlobal aksi={aksiCepat} data={overviewData} onProfil={setProfilRow} onBuka={(m,f)=>openModule(m,{...f,nav:NAV.find(n=>n.modules.includes(m))?.id})}/><Pengingat data={overviewData} onGo={m=>openModule(m)}/><ModeToggle appearance={appearance}/><button className={`icon-btn ${activeModule==='Settings'?'active':''}`} title="Pengaturan" aria-label="Pengaturan" onClick={()=>setActiveModule('Settings')}><Icon name="settings" size={17}/></button><button type="button" className="icon-btn logout-top" title="Keluar" aria-label="Keluar" onClick={()=>{ if (window.confirm('Keluar dari akun?')) logout(); }}><Icon name="logout" size={17}/></button><div className="top-avatar">{(profile.display_name||'U').slice(0,1).toUpperCase()}</div></div></header>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>PT. RYAN EKA PRATAMA</span><b>/</b><strong>{activeModule==='Settings'?'Pengaturan':curNav?.label || activeModule}</strong></div><div className="topbar-right"><span className="secure-label"><Icon name="lock" size={14}/> INTERNAL</span>{activeModule!=='Settings' && <button className="icon-btn refresh-btn" title="Muat ulang" aria-label="Muat ulang" onClick={()=>{ if(versiBaru){ window.location.reload(); return; } setRefreshKey(k=>k+1); (['Dashboard','Training','Lisensi','Rooster','Dokumen','Absensi','Analisis','SMKP_Elemen','Laporan','SPIP','Pendaftaran','Tes','Input','ImporExcel','Persetujuan'].includes(activeModule)?loadOverview():loadModule(activeModule)); }}><Icon name="refresh" size={17}/></button>}{isAdmin && PAGE_IMPORT[activeModule] && <button type="button" className="btn light mini" title="Perbarui data menu ini dari file Excel" onClick={openImportFor} disabled={importBusy}><Icon name="upload" size={14}/> Perbarui dari Excel</button>}<CariGlobal aksi={aksiCepat} data={overviewData} onProfil={setProfilRow} onBuka={(m,f)=>openModule(m,{...f,nav:NAV.find(n=>n.modules.includes(m))?.id})}/><Pengingat data={overviewData} onGo={m=>openModule(m)}/><ModeToggle appearance={appearance}/><button className={`icon-btn ${activeModule==='Settings'?'active':''}`} title="Pengaturan" aria-label="Pengaturan" onClick={()=>setActiveModule('Settings')}><Icon name="settings" size={17}/></button><button type="button" className="icon-btn logout-top" title="Keluar" aria-label="Keluar" onClick={()=>{ if (window.confirm('Keluar dari akun?')) logout(); }}><Icon name="logout" size={17}/></button><div className="top-avatar">{(profile.display_name||'U').slice(0,1).toUpperCase()}</div></div></header>
       {activeModule!=='Settings' && curNav?.modules.length>1 && !(PAGES[activeModule] && !moduleFilter?.raw && curNav.id!=='absensi') && <div className="module-tabs" role="tablist">{curNav.modules.filter(k=>k==='Training'||isAdmin||(k==='Pendaftaran'?bolehKelolaPendaftar:k==='Input'?activeModule==='Input':k==='ImporExcel'?false:permissions.some(p=>p.module_key===(k==='Absensi'?'Data_Absensi':k)&&p.can_read))).map(k=><button key={k} type="button" role="tab" aria-selected={activeModule===k} className={`module-tab ${activeModule===k?'active':''}`} onClick={()=>{ if(k==='Input'){ setInputRow(null); setInputPrefill(null); } openModule(k,null,curNav.id); }}>{TAB_LABEL[k]||MODULES.find(m=>m[0]===k)?.[1]||k}</button>)}</div>}
-      {activeModule==='Input' ? <InputData key={inputRow?.id||inputPrefill?.pendaftaranId||'new'} prefill={inputPrefill?.data} onBaru={async()=>{ const pid=inputPrefill?.pendaftaranId; if(!pid) return; const r=await supabase.from('pendaftaran').update({status:'diterima',ditinjau_at:new Date().toISOString()}).eq('id',pid); if(!r.error){ setNotice('Karyawan baru tersimpan. Pendaftar ditandai diterima.'); } }} canPrivate={canEditPrivate} isAdmin={isAdmin} initialRow={inputRow} split={splitEmployeeRecord} toDate={excelSerialToDate} onImport={openImport} onSaved={loadOverview}/> : activeModule==='ImporExcel' ? (isAdmin ? <div className="page-content dash"><div className="dash-top"><div><h1>Impor Excel</h1><p className="subtle">Perbarui data semua menu dari file Excel master (satu sheet per menu). Khusus Admin.</p></div></div><section className="panel tr-panel" style={{padding:'16px 18px',display:'grid',gap:10,maxWidth:640}}><p className="subtle" style={{margin:0}}>Isi tiap menu akan diganti dengan isi sheet yang bernama sama di file. Baris yang tidak ada di file ikut terhapus, jadi pastikan file yang dipilih adalah master terbaru. Data lama disimpan sebagai snapshot lebih dulu. Untuk memperbarui satu menu saja, pakai tombol impor di menu itu.</p><div><button type="button" className="btn primary" onClick={()=>{ if(window.confirm('Impor seluruh data dari file Excel master? Isi menu akan diganti dengan isi sheet di file.')) openImport(); }}>Pilih file Excel master</button></div></section></div> : <div className="no-results">Khusus Admin.</div>) : activeModule==='Settings' ? <SettingsPage appearance={appearance} isAdmin={isAdmin} profile={profile} onNotice={setNotice} onExportAll={exportAllData} exportBusy={exportBusy}/> : activeModule==='Pendaftaran' ? <Pendaftaran tabAwal={tabAwal.pendaftaran} data={overviewData} refreshKey={refreshKey} onNotice={setNotice} onRefreshData={loadOverview} onTerimaKaryawan={x=>{ setInputRow(null); setInputPrefill(x); openModule('Input', null, 'pendaftaran'); }}/> : activeModule==='Tes' ? <TesHR data={overviewData} onChanged={loadOverview}/> : activeModule==='Laporan' ? <SheReports laporan={{ data: overviewData, loading: overviewLoading, canPrivate: canEditPrivate, canWrite: isAdmin||permissions.some(p=>p.module_key==='SHE_Statistik'&&p.can_write), canHealth: isAdmin||canEditPrivate||permissions.some(p=>p.module_key==='SHE_KK'&&p.can_read), canHealthWrite: isAdmin||canEditPrivate||permissions.some(p=>p.module_key==='SHE_KK'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice }} fisik={{ bolehLihat: isAdmin||permissions.some(p=>p.module_key==='Data_KondisiFisik'&&p.can_read), props: { data: overviewData, loading: overviewLoading, canWrite: isAdmin||permissions.some(p=>p.module_key==='Data_KondisiFisik'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice } }} sl={{ bolehLihat: isAdmin||permissions.some(p=>p.module_key==='Data_SL'&&p.can_read), data: overviewData, loading: overviewLoading, canWrite: isAdmin||permissions.some(p=>p.module_key==='Data_SL'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice }} ss={{ bolehLihat: isAdmin||permissions.some(p=>p.module_key==='Data_SS'&&p.can_read), data: overviewData, loading: overviewLoading, canWrite: isAdmin||permissions.some(p=>p.module_key==='Data_SS'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice }}/> : activeModule==='SPIP' ? <Spip data={overviewData} loading={overviewLoading} isAdmin={isAdmin} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_SPIP'&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='SMKP_Elemen' ? <Smkp data={overviewData} loading={overviewLoading} isAdmin={isAdmin} canWrite={isAdmin||permissions.some(p=>p.module_key==='SMKP_Temuan'&&p.can_write)} canAudit={isAdmin||permissions.some(p=>p.module_key==='SMKP_Item'&&p.can_write)} canDok={isAdmin||['hr','editor'].includes(profile?.role)||permissions.some(p=>p.module_key==='Data_SMKPDok'&&p.can_read)} canDokTulis={isAdmin||(['hr','editor'].includes(profile?.role)&&permissions.some(p=>p.module_key==='Data_SMKPDok'&&p.can_write))} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='Analisis' ? <Analisis data={overviewData} loading={overviewLoading} onGo={m=>openModule(m)} onProfil={setProfilRow} onRefresh={loadOverview} bolehTulis={m=>isAdmin||permissions.some(p=>p.module_key===m&&p.can_write)}/> : activeModule==='Absensi' ? <Absensi tabAwal={tabAwal.absensi} data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Absensi'&&p.can_write)} onRefresh={loadOverview}/> : activeModule==='Dokumen' ? <DokumenKaryawan data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Dokumen'&&p.can_write)} onRefresh={loadOverview}/> : activeModule==='Rooster' ? <Rooster data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>(p.module_key==='Rooster'||p.module_key==='Data_Karyawan')&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='Lisensi' ? <Lisensi data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Karyawan'&&p.can_write)} preset={moduleFilter} onRefresh={loadOverview} onOpen={openModule}/> : activeModule==='Training' ? <Training data={overviewData} loading={overviewLoading} onRefresh={loadOverview} onOpen={openModule}/> : activeModule==='Dashboard' ? <Dashboard data={overviewData} loading={overviewLoading} hasData={overviewData.length>0} isAdmin={isAdmin} onImport={openImport} onRefresh={loadOverview} onOpen={openModule} pendaftarBaru={pendaftarBaru} absensiBelum={absensiBadge}/> : (PAGES[activeModule] && !moduleFilter?.raw) ? React.createElement(PAGES[activeModule], { data: overviewData, loading: overviewLoading, onRefresh: loadOverview, onOpen: openModule, onInput: () => { setInputRow(null); openModule('Input', null, 'input'); }, canPrivate: canEditPrivate, canWrite: isAdmin || permissions.some(p => p.module_key === REK && p.can_write), canWriteATR: isAdmin || permissions.some(p => p.module_key === 'Data_ATR' && p.can_write), onAddKandidat: () => setKandidat({ rowIndex: null }), canWriteUnit: isAdmin || permissions.some(p => UNIT_MODULES.includes(p.module_key) && p.can_write), onAddUnit: () => setUnitForm({ row: null, module: activeModule }), onEditKandidat: ri => setKandidat({ rowIndex: ri }) }) : <DataTablePage module={activeModule} rows={rows} loading={loading} canWrite={activeCanWrite} onAdd={openAddModal} onEdit={openEditModal} onDelete={deleteRecord} preset={moduleFilter} onClearPreset={()=>setModuleFilter(null)} onProfil={setProfilRow}/>}
+      <React.Suspense fallback={<MemuatHalaman/>}>{activeModule==='Input' ? <InputData key={inputRow?.id||inputPrefill?.pendaftaranId||'new'} prefill={inputPrefill?.data} onBaru={async()=>{ const pid=inputPrefill?.pendaftaranId; if(!pid) return; const r=await supabase.from('pendaftaran').update({status:'diterima',ditinjau_at:new Date().toISOString()}).eq('id',pid); if(!r.error){ setNotice('Karyawan baru tersimpan. Pendaftar ditandai diterima.'); } }} canPrivate={canEditPrivate} isAdmin={isAdmin} initialRow={inputRow} split={splitEmployeeRecord} toDate={excelSerialToDate} onImport={openImport} onSaved={loadOverview}/> : activeModule==='ImporExcel' ? (isAdmin ? <div className="page-content dash"><div className="dash-top"><div><h1>Impor Excel</h1><p className="subtle">Perbarui data semua menu dari file Excel master (satu sheet per menu). Khusus Admin.</p></div></div><section className="panel tr-panel" style={{padding:'16px 18px',display:'grid',gap:10,maxWidth:640}}><p className="subtle" style={{margin:0}}>Isi tiap menu akan diganti dengan isi sheet yang bernama sama di file. Baris yang tidak ada di file ikut terhapus, jadi pastikan file yang dipilih adalah master terbaru. Data lama disimpan sebagai snapshot lebih dulu. Untuk memperbarui satu menu saja, pakai tombol impor di menu itu.</p><div><button type="button" className="btn primary" onClick={()=>{ if(window.confirm('Impor seluruh data dari file Excel master? Isi menu akan diganti dengan isi sheet di file.')) openImport(); }}>Pilih file Excel master</button></div></section></div> : <div className="no-results">Khusus Admin.</div>) : activeModule==='Persetujuan' ? <Persetujuan key={refreshKey} data={overviewData} profile={profile} onNotice={setNotice} onJumlah={setPersetujuanBaru}/> : activeModule==='Settings' ? <SettingsPage appearance={appearance} isAdmin={isAdmin} profile={profile} onNotice={setNotice} onExportAll={exportAllData} exportBusy={exportBusy}/> : activeModule==='Pendaftaran' ? <Pendaftaran tabAwal={tabAwal.pendaftaran} data={overviewData} refreshKey={refreshKey} onNotice={setNotice} onRefreshData={loadOverview} onTerimaKaryawan={x=>{ setInputRow(null); setInputPrefill(x); openModule('Input', null, 'pendaftaran'); }}/> : activeModule==='Tes' ? <TesHR data={overviewData} onChanged={loadOverview}/> : activeModule==='Laporan' ? <SheReports laporan={{ data: overviewData, loading: overviewLoading, canPrivate: canEditPrivate, canWrite: isAdmin||permissions.some(p=>p.module_key==='SHE_Statistik'&&p.can_write), canHealth: isAdmin||canEditPrivate||permissions.some(p=>p.module_key==='SHE_KK'&&p.can_read), canHealthWrite: isAdmin||canEditPrivate||permissions.some(p=>p.module_key==='SHE_KK'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice }} fisik={{ bolehLihat: isAdmin||permissions.some(p=>p.module_key==='Data_KondisiFisik'&&p.can_read), props: { data: overviewData, loading: overviewLoading, canWrite: isAdmin||permissions.some(p=>p.module_key==='Data_KondisiFisik'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice } }} sl={{ bolehLihat: isAdmin||permissions.some(p=>p.module_key==='Data_SL'&&p.can_read), data: overviewData, loading: overviewLoading, canWrite: isAdmin||permissions.some(p=>p.module_key==='Data_SL'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice }} ss={{ bolehLihat: isAdmin||permissions.some(p=>p.module_key==='Data_SS'&&p.can_read), data: overviewData, loading: overviewLoading, canWrite: isAdmin||permissions.some(p=>p.module_key==='Data_SS'&&p.can_write), onRefresh: loadOverview, onNotice: setNotice }}/> : activeModule==='SPIP' ? <Spip data={overviewData} loading={overviewLoading} isAdmin={isAdmin} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_SPIP'&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='SMKP_Elemen' ? <Smkp data={overviewData} loading={overviewLoading} isAdmin={isAdmin} canWrite={isAdmin||permissions.some(p=>p.module_key==='SMKP_Temuan'&&p.can_write)} canAudit={isAdmin||permissions.some(p=>p.module_key==='SMKP_Item'&&p.can_write)} canDok={isAdmin||['hr','editor'].includes(profile?.role)||permissions.some(p=>p.module_key==='Data_SMKPDok'&&p.can_read)} canDokTulis={isAdmin||(['hr','editor'].includes(profile?.role)&&permissions.some(p=>p.module_key==='Data_SMKPDok'&&p.can_write))} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='Analisis' ? <Analisis data={overviewData} loading={overviewLoading} onGo={m=>openModule(m)} onProfil={setProfilRow} onRefresh={loadOverview} bolehTulis={m=>isAdmin||permissions.some(p=>p.module_key===m&&p.can_write)}/> : activeModule==='Absensi' ? <Absensi tabAwal={tabAwal.absensi} data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Absensi'&&p.can_write)} onRefresh={loadOverview}/> : activeModule==='Dokumen' ? <DokumenKaryawan data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Dokumen'&&p.can_write)} onRefresh={loadOverview}/> : activeModule==='Rooster' ? <Rooster data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>(p.module_key==='Rooster'||p.module_key==='Data_Karyawan')&&p.can_write)} onRefresh={loadOverview} onNotice={setNotice}/> : activeModule==='Lisensi' ? <Lisensi data={overviewData} loading={overviewLoading} canWrite={isAdmin||permissions.some(p=>p.module_key==='Data_Karyawan'&&p.can_write)} preset={moduleFilter} onRefresh={loadOverview} onOpen={openModule}/> : activeModule==='Training' ? <Training data={overviewData} loading={overviewLoading} onRefresh={loadOverview} onOpen={openModule}/> : activeModule==='Dashboard' ? <Dashboard data={overviewData} loading={overviewLoading} hasData={overviewData.length>0} isAdmin={isAdmin} onImport={openImport} onRefresh={loadOverview} onOpen={openModule} pendaftarBaru={pendaftarBaru} absensiBelum={absensiBadge}/> : (PAGES[activeModule] && !moduleFilter?.raw) ? React.createElement(PAGES[activeModule], { data: overviewData, loading: overviewLoading, onRefresh: loadOverview, onOpen: openModule, onInput: () => { setInputRow(null); openModule('Input', null, 'input'); }, canPrivate: canEditPrivate, canWrite: isAdmin || permissions.some(p => p.module_key === REK && p.can_write), canWriteATR: isAdmin || permissions.some(p => p.module_key === 'Data_ATR' && p.can_write), onAddKandidat: () => setKandidat({ rowIndex: null }), canWriteUnit: isAdmin || permissions.some(p => UNIT_MODULES.includes(p.module_key) && p.can_write), onAddUnit: () => setUnitForm({ row: null, module: activeModule }), onEditKandidat: ri => setKandidat({ rowIndex: ri }), onProfil: setProfilRow }) : <DataTablePage module={activeModule} rows={rows} loading={loading} canWrite={activeCanWrite} onAdd={openAddModal} onEdit={openEditModal} onDelete={deleteRecord} preset={moduleFilter} onClearPreset={()=>setModuleFilter(null)} onProfil={setProfilRow}/>}</React.Suspense>
       <footer className="app-footer"><span>PT. RYAN EKA PRATAMA • SITE BONTANG</span><span>VERSI 1.1.0 <i/> PROTECTED WORKSPACE</span></footer>
     </main>
     <input ref={fileInputRef} className="hidden" type="file" accept=".xlsx,.xls" onChange={e=>{ const only = importOnlyRef.current; importOnlyRef.current = null; importWorkbook(e.target.files?.[0], only); }}/>
     {importBusy && <div className="modal-backdrop"><div className="progress-modal"><div className="spinner"/><strong>Memproses workbook</strong><p>{importStatus}</p><small>Jangan tutup halaman selama proses impor berlangsung.</small></div></div>}
     {versiBaru && <div role="alert" style={{position:'fixed',left:'50%',bottom:18,transform:'translateX(-50%)',zIndex:9999,background:'#0f766e',color:'#fff',padding:'10px 14px',borderRadius:10,boxShadow:'0 6px 24px rgba(0,0,0,.25)',display:'flex',gap:12,alignItems:'center',fontSize:'.875rem'}}><span>Versi baru aplikasi tersedia.</span><button type="button" className="btn light mini" onClick={()=>window.location.reload()}>Muat ulang sekarang</button></div>}
     {importStatus && !importBusy && <div className="import-status"><div><strong>Status impor</strong><span>{importStatus}</span></div><button onClick={()=>setImportStatus('')}><Icon name="close" size={15}/></button></div>}
-    {profilRow && <ProfilKaryawan row={profilRow} data={overviewData} isAdmin={isAdmin} onClose={() => setProfilRow(null)} />}
+    {profilRow && <React.Suspense fallback={null}><ProfilKaryawan row={profilRow} data={overviewData} isAdmin={isAdmin} onClose={() => setProfilRow(null)} /></React.Suspense>}
     {kandidat && <KandidatForm key={kandidat.rowIndex ?? 'baru'} rowIndex={kandidat.rowIndex} data={overviewData} canPrivate={canEditPrivate} onClose={()=>setKandidat(null)} onSaved={async()=>{ await loadOverview(); if (activeModule === REK) await loadModule(REK); }}/>}
     {modal && <RecordModal module={activeModule} row={modal.row} columns={modal.columns} canEditPrivate={canEditPrivate} onClose={()=>setModal(null)} onSave={saveRecord} busy={saveBusy}/>}
     {unitForm && <UnitForm key={unitForm.row?.id || 'baru'} row={unitForm.row} module={unitForm.module} data={overviewData} toDate={excelSerialToDate} onClose={() => setUnitForm(null)} onSaved={async (mod, baru, cn) => {
@@ -1544,10 +1624,14 @@ const saveRecord = async (formData) => {
   </div>;
 }
 
+function MemuatHalaman() {
+  return <div className="loading-screen" role="status" style={{ minHeight: 240 }}><div className="spinner"/>Memuat halaman...</div>;
+}
+
 // Halaman tes untuk kandidat (alamat /tes) dibuka tanpa login dan tanpa menu dashboard.
 export default function App() {
   const jalur = typeof window !== 'undefined' ? window.location.pathname : '';
-  if (/^\/tes\/?$/i.test(jalur)) return <TesKandidat />;
-  if (/^\/daftar(\/|$)/i.test(jalur)) return <Daftar />;
+  if (/^\/tes\/?$/i.test(jalur)) return <React.Suspense fallback={<MemuatHalaman/>}><TesKandidat /></React.Suspense>;
+  if (/^\/daftar(\/|$)/i.test(jalur)) return <React.Suspense fallback={<MemuatHalaman/>}><Daftar /></React.Suspense>;
   return <AppUtama />;
 }

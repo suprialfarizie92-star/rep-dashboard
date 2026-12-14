@@ -11,6 +11,8 @@ import { KompetensiDialog, KontrakDialog, KontrakMassalDialog, KebutuhanDialog, 
 import './dashboard.css';
 import './pages.css';
 
+const MatriksKompetensi = React.lazy(() => import('./MatriksKompetensi.jsx'));
+
 const ATR_TARGET = 95; // persen
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -143,7 +145,8 @@ function needsOf(data) {
 }
 
 /* ============ KOMPETENSI ============ */
-function KompetensiPage({ data, loading, onRefresh, onOpen }) {
+function KompetensiPage({ data, loading, onRefresh, onOpen, onProfil }) {
+  const [tampilan, setTampilan] = useState('sertifikat');
   const [win, setWin] = useState(30); const [tab, setTab] = useState('semua'); const [q, setQ] = useState('');
   const [kat, setKat] = useState(''); const [kom, setKom] = useState('');
   const all = useMemo(() => {
@@ -169,7 +172,11 @@ function KompetensiPage({ data, loading, onRefresh, onOpen }) {
   return <Wrap loading={loading} data={data}>
     {flash}
     {dlg && <KompetensiDialog it={dlg} data={data} kategori={uniq(all, i => i.kat)} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
-    <Head title="Kompetensi" sub="Sertifikat kompetensi pengawas dan tenaga teknis beserta masa berlakunya. Klik baris untuk memperbarui."><WinSel win={win} setWin={setWin} /><Refresh onRefresh={onRefresh} /></Head>
+    <Head title="Kompetensi" sub="Sertifikat kompetensi pengawas dan tenaga teknis beserta masa berlakunya. Klik baris untuk memperbarui.">{tampilan === 'sertifikat' && <WinSel win={win} setWin={setWin} />}<Refresh onRefresh={onRefresh} /></Head>
+    <div className="settings-tabs" role="tablist" style={{ marginBottom: 12 }}>
+      {[['sertifikat', 'Sertifikat'], ['matriks', 'Matriks per jabatan']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tampilan === k} className={`settings-tab ${tampilan === k ? 'active' : ''}`} onClick={() => setTampilan(k)}>{l}</button>)}
+    </div>
+    {tampilan === 'matriks' ? <React.Suspense fallback={<div className="loading-state"><div className="spinner" />Memuat...</div>}><MatriksKompetensi data={data} onRefresh={onRefresh} onProfil={onProfil} /></React.Suspense> : <>
     <Cards items={[card(n('lewat'), 'Sudah lewat', 'red', 'lewat'), card(n('segera'), `Habis dalam ${win} hari`, 'amber', 'segera'), card(n('aktif'), 'Masih aktif', 'green', 'aktif'), card(n('none'), 'Tanpa masa berlaku / dalam proses', 'gray', 'none'), { v: fmt(new Set(all.map(i => i.id || i.nama)).size, 0), l: 'Karyawan bersertifikat', t: 'violet' }]} />
     <Panel>
       <Bar q={q} setQ={setQ} ph="Cari nama, AMODI, atau nomor regist" tab={tab} setTab={setTab} total={`${rows.length} sertifikat`}
@@ -180,7 +187,7 @@ function KompetensiPage({ data, loading, onRefresh, onOpen }) {
         { h: 'Nama', r: i => who(i.nama, i.id) }, { h: 'Jabatan', r: i => i.jab || '—' }, { h: 'Kompetensi', r: i => i.kom || '—' }, { h: 'Kategori', r: i => i.kat || '—' },
         { h: 'No. registrasi', r: i => i.reg || '—' }, { h: 'Expired', r: i => fd(i.exp) }, { h: 'Sisa waktu', r: i => sisa(i.left) || '—' },
         { h: 'Status', r: i => (i.ri !== undefined ? <button type="button" className="ud-badge" title="Klik untuk memperbarui" onClick={e => { e.stopPropagation(); setDlg(i); }}><Bdg s={s(i)} /></button> : <Bdg s={s(i)} />) }, { h: 'Keterangan', r: i => i.ket || '' }]} />
-    </Panel>
+    </Panel></>}
   </Wrap>;
 }
 

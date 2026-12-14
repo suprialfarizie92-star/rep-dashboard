@@ -15,7 +15,7 @@ const PETA = {
   karyawan: { data: ['Data_Karyawan'] },
   lisensi: { data: ['Data_Karyawan'] },
   unit: { data: ['Data_Unit', 'Data_LV & Bus'] },
-  kompetensi: { data: ['Data_Kompetensi'], lihat: ['Data_Karyawan'] },
+  kompetensi: { data: ['Data_Kompetensi', 'Matriks_Kompetensi'], lihat: ['Data_Karyawan'] },
   atr: { data: ['Data_ATR'], lihat: ['Data_Karyawan'] },
   turnover: { data: ['Data_Resign'] },
   kontrak: { data: ['Data_Kontrak'], lihat: ['Data_Karyawan'] },

@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { saveMany } from './LaporanShe.jsx';
 import { KODE, KETERANGAN, WARNA, MOD_ABSENSI, hariDalam } from './absensi.js';
+import { galatJaringan, hapusDariAntrean, kirimAntrean, ringkasGagal, tambahAntrean, useAntrean } from './offlineAbsensi.js';
+import { supabase } from './supabase';
+
+// Id akun yang sedang login (dibaca dari sesi tersimpan, jadi tetap bisa tanpa sinyal).
+const idAkun = async () => { try { const { data } = await supabase.auth.getSession(); return data?.session?.user?.id || ''; } catch { return ''; } };
 
 const NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -22,13 +27,17 @@ export default function AbsensiInput({ orang, periode, onRefresh, onPesan }) {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const hp = useHP();
+  const antrean = useAntrean();
+  const tertunda = useMemo(() => new Map(antrean.map(p => [`${p.row_index}:${p.hari}`, p.kode])), [antrean]);
+  const [kirimBusy, setKirimBusy] = useState(false);
   useEffect(() => { setTgl(awal()); setDraft({}); }, [periode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pindah = d => {
     if (Object.keys(draft).length && !window.confirm('Ada perubahan yang belum disimpan. Pindah tanggal dan buang perubahan itu?')) return;
     setDraft({}); setTgl(Math.min(n, Math.max(1, d)));
   };
-  const awalKode = o => o.hari[tgl - 1] || '';
+  // Kode yang tersimpan di HP (belum terkirim) ditampilkan lebih dulu daripada data server.
+  const awalKode = o => { const k = `${o.id}:${tgl}`; return tertunda.has(k) ? tertunda.get(k) : (o.hari[tgl - 1] || ''); };
   const kodeNow = o => (o.id in draft ? draft[o.id] : awalKode(o));
   const daftar = useMemo(() => { const k = q.trim().toLowerCase(); return orang.filter(o => !k || [o.nama, o.amodi, o.jabatan].some(x => String(x || '').toLowerCase().includes(k))); }, [orang, q]);
   const ubah = (o, kode) => setDraft(d => { const c = { ...d }; if (kode === awalKode(o)) delete c[o.id]; else c[o.id] = kode; return c; });
@@ -44,9 +53,23 @@ export default function AbsensiInput({ orang, periode, onRefresh, onPesan }) {
   const simpan = async () => {
     const rows = orang.filter(o => o.id in draft).map(o => { const data = { ...o.d }; if (draft[o.id]) data[String(tgl)] = draft[o.id]; else delete data[String(tgl)]; return { row_index: o.id, data }; });
     if (!rows.length) return;
+    const simpanDiHp = async () => {
+      const uid = await idAkun();
+      const peta = new Map(orang.map(o => [String(o.id), o]));
+      tambahAntrean(Object.entries(draft).map(([id, kode]) => { const o = peta.get(id) || {}; return { row_index: Number(id), hari: tgl, kode, periode: o.d?.Periode || periode, nama: o.d?.Nama || o.nama, amodi: o.d?.AMODI || '', user_id: uid }; }));
+      setDraft({});
+      onPesan?.(`Tidak ada sinyal: absensi ${tgl} ${BULAN[m - 1]} untuk ${rows.length} orang disimpan di perangkat ini dan akan dikirim otomatis saat online.`);
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { await simpanDiHp(); return; }
     setBusy(true);
-    try { await saveMany(MOD_ABSENSI, rows); setDraft({}); onPesan?.(`Absensi ${tgl} ${BULAN[m - 1]} ${y} tersimpan untuk ${rows.length} orang.`); if (onRefresh) await onRefresh(); }
-    catch (e) { window.alert(`Gagal menyimpan: ${e.message}`); } finally { setBusy(false); }
+    try { await saveMany(MOD_ABSENSI, rows); hapusDariAntrean(Object.keys(draft).map(id => ({ row_index: Number(id), hari: String(tgl) }))); setDraft({}); onPesan?.(`Absensi ${tgl} ${BULAN[m - 1]} ${y} tersimpan untuk ${rows.length} orang.`); if (onRefresh) await onRefresh(); }
+    catch (e) { if (galatJaringan(e)) await simpanDiHp(); else window.alert(`Gagal menyimpan: ${e.message}`); } finally { setBusy(false); }
+  };
+  const kirimSekarang = async () => {
+    setKirimBusy(true);
+    try { const h = await kirimAntrean(await idAkun()); onPesan?.(`${h.terkirim} isian absensi dari perangkat ini terkirim.${ringkasGagal(h.gagal)}`); if (onRefresh) await onRefresh(); }
+    catch (e) { onPesan?.(galatJaringan(e) ? 'Masih belum ada sinyal. Isian tetap tersimpan di perangkat.' : `Gagal mengirim: ${e.message}`); }
+    finally { setKirimBusy(false); }
   };
 
   return (
@@ -63,6 +86,10 @@ export default function AbsensiInput({ orang, periode, onRefresh, onPesan }) {
         <button type="button" className="btn light" onClick={() => isiMassal(false)} title="Setel semua yang tampil menjadi W">Semua W</button>
         <button type="button" className="btn primary" disabled={busy || !jmlUbah} onClick={simpan}>{busy ? 'Menyimpan...' : `Simpan${jmlUbah ? ` (${jmlUbah})` : ''}`}</button>
       </div>
+      {antrean.length > 0 && <div role="status" style={{ margin: '0 14px 8px', padding: '8px 12px', borderRadius: 8, background: 'var(--warn-bg, #fef3c7)', color: 'var(--warn-text, #92400e)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>{antrean.length} isian absensi tersimpan di perangkat ini dan belum terkirim.</span>
+        <button type="button" className="btn light mini" onClick={kirimSekarang} disabled={kirimBusy}>{kirimBusy ? 'Mengirim...' : 'Kirim sekarang'}</button>
+      </div>}
       <p className="subtle" style={{ padding: '0 14px 8px' }}>{orang.length} orang · {kosong} belum terisi pada tanggal ini{jmlUbah ? ` · ${jmlUbah} perubahan belum disimpan` : ''}. Baris yang diubah ditandai kuning.</p>
       {hp ? (
         <div className="abi-cards">

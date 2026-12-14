@@ -13,6 +13,7 @@ export const MODULES = [
   ['TNA_Plan', 'TNA Plan', 'training'],
   ['TNA_Realisasi', 'TNA Realisasi', 'training'],
   ['Data_Kompetensi', 'Data Kompetensi', 'certificate'],
+  ['Matriks_Kompetensi', 'Matriks Kompetensi per Jabatan', 'certificate'],
   ['Data_Kebutuhan', 'Kebutuhan Tenaga Kerja', 'staffing'],
   ['Data_PICA', 'PICA', 'action'],
   ['Data_Rekrutmen', 'Rekrutmen', 'recruitment'],
