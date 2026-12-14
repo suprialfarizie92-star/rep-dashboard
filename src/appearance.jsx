@@ -8,7 +8,17 @@ export const THEMES = [
   { key: 'indigo', name: 'Nila', hint: 'Modern dan tegas' },
   { key: 'maroon', name: 'Marun', hint: 'Elegan, kontras kuat' },
   { key: 'graphite', name: 'Grafit', hint: 'Netral dan sederhana' },
-  { key: 'classic', name: 'Biru Klasik', hint: 'Mirip tampilan sebelumnya' }
+  { key: 'classic', name: 'Biru Klasik', hint: 'Mirip tampilan sebelumnya' },
+  { key: 'ocean', name: 'Samudra', hint: 'Biru laut yang bersih dan modern' },
+  { key: 'emerald', name: 'Zamrud', hint: 'Hijau segar, terasa premium' },
+  { key: 'violet', name: 'Ungu Senja', hint: 'Elegan dan kekinian' },
+  { key: 'plum', name: 'Anggur', hint: 'Ungu keunguan yang hangat' },
+  { key: 'fuchsia', name: 'Fuchsia', hint: 'Berani, penuh energi' },
+  { key: 'honey', name: 'Madu', hint: 'Kuning keemasan yang hangat' },
+  { key: 'cyan', name: 'Sian', hint: 'Biru kehijauan yang segar' },
+  { key: 'sage', name: 'Sage', hint: 'Hijau keabu-abuan, tenang dan lembut' },
+  { key: 'terracotta', name: 'Terakota', hint: 'Cokelat bata yang membumi' },
+  { key: 'midnight', name: 'Tengah Malam', hint: 'Navy gelap dengan aksen emas' }
 ];
 
 export const MODES = [

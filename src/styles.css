@@ -16,6 +16,16 @@
 [data-theme='maroon']   { --t-acc-l:#be123c; --t-acc-d:#fb7185; --t-side-l:#3b0d1d; --t-side-d:#1f060f; }
 [data-theme='graphite'] { --t-acc-l:#475569; --t-acc-d:#94a3b8; --t-side-l:#1e2530; --t-side-d:#10141a; }
 [data-theme='classic']  { --t-acc-l:#2563eb; --t-acc-d:#60a5fa; --t-side-l:#101d32; --t-side-d:#0a1220; }
+[data-theme='ocean']      { --t-acc-l:#0369a1; --t-acc-d:#38bdf8; --t-side-l:#0c2a3f; --t-side-d:#071a28; }
+[data-theme='emerald']    { --t-acc-l:#047857; --t-acc-d:#34d399; --t-side-l:#052e24; --t-side-d:#03180f; }
+[data-theme='violet']     { --t-acc-l:#7c3aed; --t-acc-d:#c4b5fd; --t-side-l:#2a1659; --t-side-d:#170c33; }
+[data-theme='plum']       { --t-acc-l:#86198f; --t-acc-d:#e879f9; --t-side-l:#34103a; --t-side-d:#1b081f; }
+[data-theme='fuchsia']    { --t-acc-l:#c026a3; --t-acc-d:#f0abfc; --t-side-l:#3b1030; --t-side-d:#1f0819; }
+[data-theme='honey']      { --t-acc-l:#a16207; --t-acc-d:#fbbf24; --t-side-l:#35240a; --t-side-d:#1c1305; }
+[data-theme='cyan']       { --t-acc-l:#0e7490; --t-acc-d:#22d3ee; --t-side-l:#0a2f3b; --t-side-d:#051a21; }
+[data-theme='sage']       { --t-acc-l:#4a6b57; --t-acc-d:#9fc3ac; --t-side-l:#1f2b25; --t-side-d:#101713; }
+[data-theme='terracotta'] { --t-acc-l:#b4503a; --t-acc-d:#eba08c; --t-side-l:#33211d; --t-side-d:#1b110f; }
+[data-theme='midnight']   { --t-acc-l:#a16207; --t-acc-d:#facc15; --t-side-l:#0f172a; --t-side-d:#070b14; }
 
 [data-font='s']  { --fs:1; }
 [data-font='m']  { --fs:1.12; }
@@ -545,3 +555,5 @@ table th.wrap-header {
   text-align: center;
   vertical-align: middle;
 }
+.theme-dots { flex-wrap:wrap; max-width:260px; row-gap:6px; }
+.swatch-grid { grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); }
