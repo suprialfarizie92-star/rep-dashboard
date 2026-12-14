@@ -197,7 +197,11 @@ export default function Spip({ data, loading, canWrite, isAdmin, onRefresh, onNo
               {loading && !dengan.length ? <tr><td colSpan={14}>Memuat...</td></tr> : !TP.tampil.length ? <tr><td colSpan={14}>{semua.length ? 'Tidak ada butir yang cocok dengan filter.' : (isAdmin ? 'Belum ada data. Klik "Impor dari Excel" dan pilih file Daftar SPIP.' : 'Belum ada data SPIP.')}</td></tr> : baris.map(r => (
                 <tr key={r.row_index}><td>{r.row_index}</td><td>{r.Kelompok}</td><td>{r.Daftar}</td><td><b>{r.Nama}</b></td><td>{r.Spesifikasi}</td><td>{r.Merek}</td><td>{r.Kode}</td><td>{r.Lokasi}</td><td title={r.dariUnit ? `Dari data komisioning menu Unit (${r.dariUnit})` : undefined}>{r.Terakhir || (r.dariUnit ? '-' : '')}{r.dariUnit ? ' ⛟' : ''}</td><td title={r.dariUnit ? `Dari data komisioning menu Unit (${r.dariUnit})` : undefined}>{r.Expired}{r.dariUnit && r.ketUnit ? <small className="subtle"> · {r.ketUnit}</small> : null}</td>
                   <td>{r.st === 'tanpa' ? '-' : <span className="badge" data-tone={NADA[r.st]} title={NAMA_STATUS[r.st]}>{labelSisa(r.sisa)}</span>}</td><td>{r.Criticality}</td>
-                  <td>{links(r.Foto).length + links(r.Dokumen).length || '-'}</td><td><button type="button" className="btn light mini" onClick={() => buka(r)}>{canWrite ? 'Ubah' : 'Lihat'}</button></td></tr>))}
+                  <td>{links(r.Foto).length + links(r.Dokumen).length || '-'}</td><td><button type="button" className="btn light mini sp-ik" title={canWrite ? 'Ubah' : 'Lihat'} aria-label={canWrite ? 'Ubah butir' : 'Lihat butir'} onClick={() => buka(r)}>
+                    {canWrite
+                      ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                      : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" /><circle cx="12" cy="12" r="3" /></svg>}
+                  </button></td></tr>))}
             </tbody>
           </table>
           {tampilN < TP.tampil.length && <div ref={ujung} className="sp-hal" style={{ justifyContent: 'center' }}><span className="subtle">Memuat lebih banyak...</span></div>}

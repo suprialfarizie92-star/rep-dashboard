@@ -48,3 +48,5 @@
 .sp-tw th .sortbtn { white-space:normal; }
 .sp-tw td:nth-child(9), .sp-tw td:nth-child(10), .sp-tw td:nth-child(1) { white-space:nowrap; }
 .sp-hal { display:flex; gap:8px; align-items:center; justify-content:flex-end; padding:8px 12px; font-size:.8125rem; }
+
+.sp-ik { padding:5px 7px; min-width:0; line-height:0; display:inline-flex; align-items:center; justify-content:center; }
