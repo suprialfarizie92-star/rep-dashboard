@@ -4,7 +4,7 @@ import { isLicense } from './utils.js';
 export const KOMPETENSI_PRESET = { label: 'Kompetensi (di luar lisensi)', nav: 'kompetensi', test: r => !isLicense(r) };
 
 // Label tab untuk halaman yang punya beberapa tampilan.
-export const TAB_LABEL = { Absensi: 'Absensi Harian', Data_ATR: 'Rekap ATR', Training: 'Ringkasan training', TNA_Plan: 'TNA Plan', TNA_Realisasi: 'TNA Realisasi' };
+export const TAB_LABEL = { Pendaftaran: 'Pendaftar', Input: 'Input manual', ImporExcel: 'Impor Excel', Absensi: 'Absensi Harian', Data_ATR: 'Rekap ATR', Training: 'Ringkasan training', TNA_Plan: 'TNA Plan', TNA_Realisasi: 'TNA Realisasi' };
 
 /**
  * Urutan menu sama dengan dashboard Apps Script.
@@ -21,7 +21,7 @@ export const NAV = [
   { id: 'kontrak', label: 'Kontrak', icon: 'edit', modules: ['Data_Kontrak'] },
   { id: 'manpower', label: 'Database Manpower', icon: 'staffing', modules: ['Data_Kebutuhan', 'Data_PICA'] },
   { id: 'rekrutmen', label: 'Rekrutmen', icon: 'recruitment', modules: ['Data_Rekrutmen'] },
-  { id: 'pendaftaran', label: 'Pendaftaran', icon: 'plus', modules: ['Pendaftaran'], perms: ['Data_Rekrutmen'] }, // khusus Admin dan HR
+  { id: 'pendaftaran', label: 'Pendaftaran & Input Data', icon: 'plus', modules: ['Pendaftaran', 'Input', 'ImporExcel'], perms: ['Data_Rekrutmen'] }, // khusus Admin dan HR
   { id: 'tes', label: 'Tes Teori', icon: 'action', modules: ['Tes'] },
   { id: 'training', label: 'Training', icon: 'training', modules: ['Training', 'TNA_Plan', 'TNA_Realisasi'], perms: ['TNA_Plan', 'TNA_Realisasi'] },
   { id: 'pembinaan', label: 'Pembinaan Karyawan', icon: 'discipline', modules: ['REKAP_SP'] },
@@ -31,6 +31,5 @@ export const NAV = [
   { id: 'analisis', label: 'Analisis', icon: 'chart', modules: ['Analisis'], perms: ['Data_Karyawan'] },
   { id: 'laporan', label: 'SHE Reports', icon: 'report', modules: ['Laporan'], perms: ['Data_Karyawan'] },
   { id: 'spip', label: 'SPIP', icon: 'audit', modules: ['SPIP'], perms: ['Data_SPIP'] },
-  { id: 'smkp', label: 'SMKP', icon: 'audit', modules: ['SMKP_Elemen'], perms: ['SMKP_Elemen'] },
-  { id: 'input', label: 'Input data', icon: 'plus', modules: [] } // khusus admin: impor Excel
+  { id: 'smkp', label: 'SMKP', icon: 'audit', modules: ['SMKP_Elemen'], perms: ['SMKP_Elemen'] }
 ];
