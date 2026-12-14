@@ -1,3 +1,4 @@
+import DokumenBukti from './DokumenBukti.jsx';
 import { useTabelPintar } from './TabelPintar.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -16,7 +17,7 @@ const pct = (v, d = 1) => `${fmt(v * 100, d)}%`;
 const fmtDate = iso => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-export default function Smkp({ data, loading, canWrite, canAudit, isAdmin, onRefresh, onNotice }) {
+export default function Smkp({ data, loading, canWrite, canAudit, canDok, canDokTulis, isAdmin, onRefresh, onNotice }) {
   const [yearSel, setYearSel] = useState(null);
   const [tab, setTab] = useState('ringkasan');
   const [busy, setBusy] = useState(false);
@@ -158,7 +159,7 @@ export default function Smkp({ data, loading, canWrite, canAudit, isAdmin, onRef
   const setStatus = (row, status) => saveRow(row, { Status: status });
 
   const empty = !S.year;
-  const tabs = canAudit ? [TABS[0], ['input', 'Input audit'], ...TABS.slice(1)] : TABS;
+  const tabs = [...(canAudit ? [TABS[0], ['input', 'Input audit'], ...TABS.slice(1)] : TABS), ...(canDok ? [['dokumen', 'Dokumen bukti']] : [])];
 
   return (
     <div className="page-content dash smkp">
@@ -175,6 +176,7 @@ export default function Smkp({ data, loading, canWrite, canAudit, isAdmin, onRef
         </div>
       </div>
 
+      {empty && canDok && <DokumenBukti data={data} canWrite={canDokTulis} onRefresh={onRefresh} onNotice={onNotice} />}
       {empty ? (
         <section className="panel tr-panel">
           {loading ? <div className="loading-state"><div className="spinner" />Memuat data...</div> : (
@@ -193,6 +195,7 @@ export default function Smkp({ data, loading, canWrite, canAudit, isAdmin, onRef
           {tab === 'tren' && <Tren trend={trend} />}
           {tab === 'tindak' && <Tindak S={S} now={now} canWrite={canWrite} setStatus={setStatus} saveRow={saveRow} />}
           {tab === 'penilaian' && <Penilaian S={S} />}
+          {tab === 'dokumen' && canDok && <DokumenBukti data={data} canWrite={canDokTulis} onRefresh={onRefresh} onNotice={onNotice} />}
         </>
       )}
     </div>

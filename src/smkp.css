@@ -39,3 +39,30 @@
 .sm-item-foot { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:start; }
 .sm-item-foot label { display:grid; gap:4px; font-size:.6875rem; font-weight:700; color:var(--text-2); justify-items:start; }
 @media (max-width:720px) { .sm-item-foot { grid-template-columns:1fr; } .sm-score button { flex:1 0 44px; } }
+
+/* Perpustakaan Dokumen Bukti */
+.dkb { display:grid; gap:14px; }
+.dkb-head { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+.dkb-el { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+.dkb-el button { text-align:left; display:grid; gap:2px; padding:9px 11px; border:1px solid var(--line); border-radius:12px; background:var(--panel,#fff); cursor:pointer; color:var(--text); }
+.dkb-el button b { font-size:.8125rem; } .dkb-el button span { font-size:.6875rem; color:var(--text-2); }
+.dkb-el button[aria-pressed='true'] { border-color:var(--t-acc-l,#2563eb); background:color-mix(in srgb, var(--t-acc-l,#2563eb) 10%, transparent); }
+.dkb-bar { display:block; height:4px; border-radius:99px; background:var(--line); margin-top:5px; overflow:hidden; }
+.dkb-bar u { display:block; height:100%; background:var(--t-acc-l,#2563eb); }
+.dkb-tools { display:flex; gap:8px; flex-wrap:wrap; } .dkb-tools input { flex:1; min-width:220px; }
+.dkb-grup { border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.dkb-gh { width:100%; display:flex; align-items:center; gap:9px; padding:10px 12px; background:transparent; border:0; cursor:pointer; text-align:left; color:var(--text); }
+.dkb-gh svg { transition:transform .15s; } .dkb-gh[aria-expanded='true'] svg { transform:rotate(90deg); }
+.dkb-kode { font-weight:700; font-size:.75rem; padding:2px 8px; border-radius:99px; background:color-mix(in srgb, var(--t-acc-l,#2563eb) 14%, transparent); white-space:nowrap; }
+.dkb-nama { flex:1; font-size:.8125rem; line-height:1.35; } .dkb-n { font-size:.6875rem; color:var(--text-2); }
+.dkb-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+.dkb-list li { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); }
+.dkb-list li:last-child { border-bottom:0; }
+.dkb-ext { flex:none; min-width:38px; text-align:center; font:700 .625rem Manrope,sans-serif; text-transform:uppercase; padding:5px 0; border-radius:8px; background:var(--line); color:var(--text-2); }
+.dkb-ext.e-pdf { background:#fde2e2; color:#b42318; } .dkb-ext.e-xlsx,.dkb-ext.e-xls { background:#dcf5e4; color:#157347; } .dkb-ext.e-pptx { background:#fde9d6; color:#b54708; }
+.dkb-info { flex:1; min-width:0; display:grid; gap:1px; }
+.dkb-info strong { font-size:.8125rem; font-weight:600; overflow-wrap:anywhere; } .dkb-info small { font-size:.6875rem; color:var(--text-2); }
+.dkb-aksi { display:flex; align-items:center; gap:6px; flex:none; }
+.dkb-form { display:grid; gap:10px; padding:18px 20px; max-width:480px; width:100%; }
+.dkb-form label { display:grid; gap:4px; font-size:.75rem; }
+@media (max-width:760px) { .dkb-list li { flex-wrap:wrap; } .dkb-aksi { width:100%; justify-content:flex-end; } }

@@ -8,7 +8,7 @@ const LABEL = Object.fromEntries(MODULES.map(([k, l]) => [k, l]));
 const URUT = Object.fromEntries(MODULES.map(([k], i) => [k, i]));
 
 // Tidak ikut dicari: matriks harian/penjadwalan dan tabel TNA (muncul lewat profil karyawan).
-const LEWATI = new Set(['Data_Absensi', 'Data_Dokumen', 'Data_KondisiFisik', 'Data_SL', 'Data_SS', 'Data_SPIP', 'Rooster', 'TNA_Plan', 'TNA_Realisasi']);
+const LEWATI = new Set(['Data_Absensi', 'Data_Dokumen', 'Data_KondisiFisik', 'Data_SL', 'Data_SS', 'Data_SPIP', 'Data_SMKPDok', 'Rooster', 'TNA_Plan', 'TNA_Realisasi']);
 // Kolom data pribadi tidak diindeks, supaya tidak bisa dicari lewat kotak ini.
 const PRIBADI = /(^|[^a-z])(nik|npwp|ktp|kk)([^a-z]|$)|alamat|telp|telepon|phone|no\.? ?hp|^hp$|whatsapp|\bwa\b|bpjs|rekening|bank|email|tempat lahir|tanggal lahir|tgl lahir|agama|ibu kandung|keluarga|gaji|salary|foto|link|url|tautan/i;
 // Kolom yang paling pantas jadi judul hasil, berurutan.
