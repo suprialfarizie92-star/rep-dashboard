@@ -1,3 +1,4 @@
+import HariIni from './HariIni.jsx';
 import React, { useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { DAY, DEPT, norm, today, avg, fmt, num, val, toDate, daysLeft, yearOf, isLicense, licenseDocs, isResigned, resignedChecker } from './utils.js';
@@ -64,7 +65,7 @@ function BarList({ items, module, onOpen, suffix = '', max }) {
   );
 }
 
-export default function Dashboard({ data, loading, hasData, isAdmin, onImport, onRefresh, onOpen }) {
+export default function Dashboard({ data, loading, hasData, isAdmin, onImport, onRefresh, onOpen, pendaftarBaru = 0, absensiBelum = 0 }) {
   // Kartu kelengkapan dokumen hanya tampil bagi yang punya akses menu Dokumen Karyawan (datanya baru terbaca bila ada izin).
   const DOK = useMemo(() => kekuranganDokumen(data), [data]);
   const JT = useMemo(() => { const l = kumpulJatuhTempo(data); return { ada: l.length > 0, minggu: l.filter(x => x.left >= 0 && x.left <= 7).length, lewat: l.filter(x => x.left < 0 && x.left >= -60).length }; }, [data]);
@@ -275,6 +276,8 @@ export default function Dashboard({ data, loading, hasData, isAdmin, onImport, o
           <button type="button" className="btn light" onClick={onRefresh}><Icon name="refresh" size={15} /> Perbarui</button>
         </div>
       </div>
+
+      {hasData && <HariIni data={data} onOpen={open} pendaftarBaru={pendaftarBaru} absensiBelum={absensiBelum} />}
 
       {!hasData && !loading && (
         <div className="import-banner"><div className="banner-icon"><Icon name="upload" size={20} /></div><div><strong>Data belum diimpor ke database</strong><p>Administrator dapat mengunggah file Excel untuk mengisi seluruh dashboard.</p></div>{isAdmin && <button className="btn primary" onClick={onImport}>Impor file Excel</button>}</div>

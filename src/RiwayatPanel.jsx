@@ -23,12 +23,18 @@ export default function RiwayatPanel({ onNotice }) {
   const [loading, setLoading] = useState(true);
   const [pilihModul, setPilihModul] = useState([]);
   const [alasanManual, setAlasanManual] = useState('');
+  const [batas, setBatas] = useState(200);
+  const [fUser, setFUser] = useState('');
+  const [fAksi, setFAksi] = useState('');
+  const [fCari, setFCari] = useState('');
+  const [fDari, setFDari] = useState('');
+  const [fSampai, setFSampai] = useState('');
 
   const muat = useCallback(async () => {
     setLoading(true); setErr('');
     const [s, l, p] = await Promise.all([
       supabase.from('snapshot_data').select('id,dibuat_at,dibuat_oleh,alasan,modul,jumlah_baris').order('dibuat_at', { ascending: false }).limit(30),
-      supabase.from('audit_log').select('id,waktu,user_id,tabel,module,row_index,aksi,data_lama,data_baru').order('id', { ascending: false }).limit(200),
+      supabase.from('audit_log').select('id,waktu,user_id,tabel,module,row_index,aksi,data_lama,data_baru').order('id', { ascending: false }).limit(batas),
       supabase.from('profiles').select('user_id,display_name,username')
     ]);
     if (s.error || l.error) setErr((s.error || l.error).message);
@@ -41,11 +47,29 @@ export default function RiwayatPanel({ onNotice }) {
       setNama(Object.fromEntries((d.data || []).map(r => [`${r.module}|${r.row_index}`, namaOf(r.data)])));
     } else setNama({});
     setLoading(false);
-  }, []);
+  }, [batas]);
   useEffect(() => { muat(); }, [muat]);
 
   const daftarModul = useMemo(() => [...new Set(logs.map(x => x.module).filter(Boolean))].sort(), [logs]);
-  const tampil = useMemo(() => (modul ? logs.filter(x => x.module === modul) : logs), [logs, modul]);
+  const akses = x => {
+    if (x.tabel === 'module_permissions') { const d = x.data_baru || x.data_lama || {}; return `${users[d.user_id] || 'Pengguna'} · ${d.module_key}`; }
+    if (x.tabel === 'profiles') { const d = x.data_baru || x.data_lama || {}; return d.display_name || d.username || 'Akun'; }
+    return '';
+  };
+  const ringkasAkses = d => (d ? (d.module_key !== undefined ? `baca: ${d.can_read ? 'ya' : 'tidak'}, tulis: ${d.can_write ? 'ya' : 'tidak'}` : `peran: ${d.role}${d.username ? `, username: ${d.username}` : ''}`) : '');
+  const tampil = useMemo(() => {
+    const k = fCari.trim().toLowerCase();
+    const dari = fDari ? new Date(`${fDari}T00:00:00+08:00`).getTime() : 0;
+    const sampai = fSampai ? new Date(`${fSampai}T23:59:59+08:00`).getTime() : Infinity;
+    return logs.filter(x => {
+      if (modul && x.module !== modul) return false;
+      if (fUser && x.user_id !== fUser) return false;
+      if (fAksi && x.aksi !== fAksi) return false;
+      const t = new Date(x.waktu).getTime(); if (t < dari || t > sampai) return false;
+      if (k) { const teks = `${nama[`${x.module}|${x.row_index}`] || ''} ${namaOf(x.data_lama)} ${namaOf(x.data_baru)} ${akses(x)} ${ringkas(x.data_lama, 400)} ${ringkas(x.data_baru, 400)}`.toLowerCase(); if (!teks.includes(k)) return false; }
+      return true;
+    });
+  }, [logs, modul, fUser, fAksi, fCari, fDari, fSampai, nama, users]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pulihkan = async s => {
     if (busy) return;
@@ -93,19 +117,28 @@ export default function RiwayatPanel({ onNotice }) {
 
     <section className="panel setting-block" style={{ marginTop: 16 }}>
       <h3>Riwayat perubahan data</h3>
-      <p className="subtle">200 perubahan terakhir: siapa mengubah apa dan kapan. Untuk perubahan, hanya kolom yang berubah yang dicatat. Impor Excel tanpa perubahan isi tidak dicatat.</p>
-      <div style={{ margin: '8px 0 12px' }}>
+      <p className="subtle">Siapa mengubah apa dan kapan, termasuk perubahan akun dan izin akses. Saat ini {logs.length} catatan terbaru dimuat. Untuk perubahan, hanya kolom yang berubah yang dicatat. Impor Excel tanpa perubahan isi tidak dicatat.</p>
+      <div style={{ margin: '8px 0 12px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <select className="rw-select" value={modul} onChange={e => setModul(e.target.value)} aria-label="Filter menu">
           <option value="">Semua menu</option>{daftarModul.map(m => <option key={m} value={m}>{m}</option>)}
-        </select>{' '}<button type="button" className="btn light mini" onClick={muat}>Muat ulang</button>
+        </select>
+        <select className="rw-select" value={fUser} onChange={e => setFUser(e.target.value)} aria-label="Filter pengguna"><option value="">Semua pengguna</option>{Object.entries(users).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>
+        <select className="rw-select" value={fAksi} onChange={e => setFAksi(e.target.value)} aria-label="Filter aksi"><option value="">Semua aksi</option>{Object.entries(AKSI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <input type="date" className="rw-select" value={fDari} onChange={e => setFDari(e.target.value)} aria-label="Dari tanggal" title="Dari tanggal" />
+        <input type="date" className="rw-select" value={fSampai} onChange={e => setFSampai(e.target.value)} aria-label="Sampai tanggal" title="Sampai tanggal" />
+        <input className="rw-select" value={fCari} onChange={e => setFCari(e.target.value)} placeholder="Cari nama atau isi perubahan" aria-label="Cari" style={{ minWidth: 200 }} />
+        <button type="button" className="btn light mini" onClick={muat}>Muat ulang</button>
+        {(modul || fUser || fAksi || fCari || fDari || fSampai) && <button type="button" className="btn light mini" onClick={() => { setModul(''); setFUser(''); setFAksi(''); setFCari(''); setFDari(''); setFSampai(''); }}>Hapus filter</button>}
+        <span className="subtle">{tampil.length} dari {logs.length} catatan</span>
       </div>
       {loading ? null : !tampil.length ? <p className="subtle">Belum ada perubahan tercatat.</p> :
         <div className="tr-scroll" style={{ maxHeight: 460 }}><table className="ttable"><thead><tr><th>Waktu</th><th>Oleh</th><th>Menu</th><th>Aksi</th><th>Data</th><th>Sebelum</th><th>Sesudah</th></tr></thead>
           <tbody>{tampil.map(x => { const d = x.data_baru || x.data_lama; return <tr key={x.id}>
             <td>{fmt(x.waktu)}</td><td>{users[x.user_id] || '—'}</td><td>{x.module}{x.tabel === 'app_private_data' ? ' (privat)' : ''}</td><td>{AKSI[x.aksi] || x.aksi}</td>
-            <td>{(nama[`${x.module}|${x.row_index}`] || namaOf(x.data_lama) || namaOf(x.data_baru)) || '—'} <small style={{ color: 'var(--muted)' }}>baris {x.row_index}</small></td>
-            <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{x.aksi === 'UPDATE' ? ringkas(x.data_lama) : x.aksi === 'DELETE' ? 'Data dihapus' : '—'}</td>
-            <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{x.aksi === 'UPDATE' ? ringkas(x.data_baru) : x.aksi === 'INSERT' ? 'Data baru' : '—'}</td></tr>; })}</tbody></table></div>}
+            <td>{akses(x) || ((nama[`${x.module}|${x.row_index}`] || namaOf(x.data_lama) || namaOf(x.data_baru)) || '—')} {x.row_index != null && <small style={{ color: 'var(--muted)' }}>baris {x.row_index}</small>}</td>
+            <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{akses(x) ? (ringkasAkses(x.data_lama) || '—') : x.aksi === 'UPDATE' ? ringkas(x.data_lama) : x.aksi === 'DELETE' ? 'Data dihapus' : '—'}</td>
+            <td style={{ whiteSpace: 'normal', maxWidth: 260 }}>{akses(x) ? (ringkasAkses(x.data_baru) || '—') : x.aksi === 'UPDATE' ? ringkas(x.data_baru) : x.aksi === 'INSERT' ? 'Data baru' : '—'}</td></tr>; })}</tbody></table></div>}
+      {!loading && logs.length >= batas && <div style={{ marginTop: 10 }}><button type="button" className="btn light mini" onClick={() => setBatas(b => b + 400)}>Muat 400 catatan lebih lama</button></div>}
     </section>
   </div>;
 }

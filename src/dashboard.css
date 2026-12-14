@@ -515,3 +515,27 @@ td.ab-nama { white-space:normal !important; min-width:190px; max-width:260px !im
 .pdf-bar.static small { flex:1 1 100% }
 .pdf-cek { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:6px 14px; padding-top:8px }
 .pdf-cek label { display:flex; gap:8px; align-items:center; cursor:pointer }
+
+.pg-tools { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:0 14px 8px; flex-wrap:wrap; }
+.pg-chk { font-size:.625rem; color:var(--muted); display:inline-flex; gap:5px; align-items:center; cursor:pointer; }
+.pg-ok { border:1px solid var(--line); background:var(--surface-2); color:var(--muted); width:22px; height:22px; border-radius:6px; cursor:pointer; font-size:.75rem; line-height:1; flex:0 0 auto; }
+.pg-ok:hover { color:#059669; border-color:#059669; }
+.pg-body li { align-items:center; }
+.pg-done .pg-n, .pg-done .pg-s { opacity:.45; text-decoration:line-through; }
+.pg-sec { margin-left:12px; color:var(--muted); font-weight:600; }
+
+/* Kartu "Hari ini" di Ringkasan */
+.hi-card { padding:14px 16px 10px; margin-bottom:16px; border-left:4px solid var(--accent, #0f766e); }
+.hi-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+.hi-head strong { font-size:1rem; color:var(--text); }
+.hi-head span { font-size:.6875rem; color:var(--muted); }
+.hi-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:6px 12px; }
+.hi-list button { width:100%; display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--line-soft, var(--line)); border-radius:10px; background:var(--surface-2, transparent); color:var(--text); cursor:pointer; text-align:left; font:inherit; font-size:.75rem; }
+.hi-list button:hover { border-color:var(--accent-ink, #0f766e); }
+.hi-list i { width:9px; height:9px; border-radius:50%; flex:0 0 9px; }
+.hi-list i.bad { background:#ef4444; } .hi-list i.warn { background:#f59e0b; }
+.hi-t { font-weight:700; }
+.hi-k { color:var(--muted); font-size:.6875rem; flex:1; min-width:0; }
+.hi-go { color:var(--accent-ink, #0f766e); font-weight:700; font-size:.6875rem; white-space:nowrap; }
+.hi-ok { margin:6px 0; color:#059669; font-weight:600; font-size:.8125rem; }
+.hi-foot { margin:8px 0 0; color:var(--muted); font-size:.5875rem; }

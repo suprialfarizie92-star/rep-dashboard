@@ -43,7 +43,7 @@ function bangunIndeks(data) {
 
 // Pencarian global: seluruh isi menu (karyawan, unit, kendaraan, kompetensi, kontrak, SP, SHE, SMKP, dll).
 // Pintasan: Ctrl+K. Hasil Data Karyawan membuka profil lengkap, hasil lain membuka tabel menu itu yang sudah tersaring ke baris tersebut.
-export default function CariGlobal({ data, onProfil, onBuka }) {
+export default function CariGlobal({ data, onProfil, onBuka, aksi = [] }) {
   const [buka, setBuka] = useState(false);
   const [q, setQ] = useState('');
   const [aktif, setAktif] = useState(0);
@@ -79,6 +79,14 @@ export default function CariGlobal({ data, onProfil, onBuka }) {
   }, [indeks, q]);
 
   const daftar = hasil.tampil || [];
+  // Aksi cepat: tanpa ketikan tampil beberapa yang utama; saat mengetik, yang cocok dengan kata kunci.
+  const aksiTampil = useMemo(() => {
+    const kata = norm(q).split(' ').filter(Boolean);
+    const cocok = kata.length ? aksi.filter(a => kata.every(k => norm(`${a.label} ${a.kata || ''}`).includes(k))) : aksi.filter(a => a.utama);
+    return cocok.slice(0, kata.length ? 6 : 8);
+  }, [aksi, q]);
+  const A = aksiTampil.length;
+  const jalankan = a => { setBuka(false); a.run(); };
   const pilih = o => {
     setBuka(false);
     if (o.m === 'Data_Karyawan') { onProfil(o.x); return; }
@@ -86,9 +94,9 @@ export default function CariGlobal({ data, onProfil, onBuka }) {
     onBuka(o.m, { raw: true, label: `${LABEL[o.m]}: ${potong(o.judul, 40)}`, test: r => JSON.stringify(r) === sig });
   };
   const tekan = e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setAktif(i => Math.min(i + 1, daftar.length - 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setAktif(i => Math.min(i + 1, A + daftar.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setAktif(i => Math.max(i - 1, 0)); }
-    else if (e.key === 'Enter' && daftar[aktif]) { e.preventDefault(); pilih(daftar[aktif]); }
+    else if (e.key === 'Enter') { if (aktif < A) { e.preventDefault(); jalankan(aksiTampil[aktif]); } else if (daftar[aktif - A]) { e.preventDefault(); pilih(daftar[aktif - A]); } }
   };
   const cuplikan = o => {
     const kata = hasil.kata || [];
@@ -108,6 +116,12 @@ export default function CariGlobal({ data, onProfil, onBuka }) {
                 placeholder="Cari nama, AMODI, nomor unit (CN), nopol, jabatan, kegiatan, temuan..." aria-label="Cari di semua menu" autoComplete="off" />
             </div>
             <div style={{ maxHeight: 440, overflowY: 'auto', padding: '0 10px 12px' }} role="listbox">
+              {A > 0 && <div style={{ padding: '8px 10px 2px', fontSize: '.6875rem', fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '.04em' }}>Aksi cepat</div>}
+              {aksiTampil.map((a, i) => (
+                <button key={a.id} type="button" role="option" aria-selected={i === aktif} onClick={() => jalankan(a)} onMouseEnter={() => setAktif(i)}
+                  style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center', textAlign: 'left', padding: '7px 10px', border: 0, borderRadius: 8, cursor: 'pointer', color: 'var(--text)', background: i === aktif ? 'var(--surface-2)' : 'transparent' }}>
+                  <span style={{ width: 22, textAlign: 'center' }}>{a.ikon || '›'}</span><span style={{ flex: 1 }}><strong>{a.label}</strong></span><small style={{ color: 'var(--text-2)' }}>Enter</small>
+                </button>))}
               {!indeks.length && <div className="no-results">Data belum termuat, atau akun ini belum punya akses ke menu mana pun.</div>}
               {!!indeks.length && !q.trim() && <p className="subtle" style={{ padding: '6px 8px' }}>Ketik untuk mencari di semua menu yang bisa Anda akses: karyawan, unit, kendaraan, kompetensi, kontrak, pembinaan, SHE, SMKP, dan lainnya. Beberapa kata dicocokkan sekaligus, misalnya "dt 1234" atau "agus mechanic". Enter membuka hasil, Esc menutup.</p>}
               {!!indeks.length && !!q.trim() && !daftar.length && <div className="no-results">Tidak ada hasil.</div>}
@@ -116,8 +130,8 @@ export default function CariGlobal({ data, onProfil, onBuka }) {
                 return (
                   <React.Fragment key={`${o.m}-${o.x.row_index ?? i}`}>
                     {kepala && <div style={{ padding: '8px 10px 2px', fontSize: '.6875rem', fontWeight: 700, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '.04em' }}>{LABEL[o.m]}{hasil.lebih[o.m] ? ` • +${hasil.lebih[o.m]} hasil lain, persempit pencarian` : ''}</div>}
-                    <button type="button" role="option" aria-selected={i === aktif} onClick={() => pilih(o)} onMouseEnter={() => setAktif(i)}
-                      style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center', textAlign: 'left', padding: '7px 10px', border: 0, borderRadius: 8, cursor: 'pointer', color: 'var(--text)', background: i === aktif ? 'var(--surface-2)' : 'transparent' }}>
+                    <button type="button" role="option" aria-selected={i + A === aktif} onClick={() => pilih(o)} onMouseEnter={() => setAktif(i + A)}
+                      style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center', textAlign: 'left', padding: '7px 10px', border: 0, borderRadius: 8, cursor: 'pointer', color: 'var(--text)', background: i + A === aktif ? 'var(--surface-2)' : 'transparent' }}>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <strong style={{ display: 'block' }}>{potong(o.judul, 60)}{o.resign && <small style={{ color: 'var(--alert)', marginLeft: 8 }}>Resign</small>}</strong>
                         <small style={{ color: 'var(--text-2)' }}>{o.m === 'Data_Karyawan' ? [o.idn, teks(val(o.d, 'Jabatan')), teks(val(o.d, ...DEPT))].filter(Boolean).join(' • ') : cuplikan(o)}</small>

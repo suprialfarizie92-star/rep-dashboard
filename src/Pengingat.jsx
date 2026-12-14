@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { hitungPengingat, sisaHari } from './pengingat.js';
+import { hitungPengingat, sisaHari, terapkanAck, useAck, sudahDitangani } from './pengingat.js';
 
 // Lonceng pengingat di bilah atas: lisensi, kontrak, dan kompetensi yang akan atau sudah habis.
 const LEBAR = 340;
@@ -11,7 +11,11 @@ export default function Pengingat({ data, onGo }) {
   const [hari, setHari] = useState(30);
   const [pos, setPos] = useState({ top: 0, left: 0 });
   const btn = useRef(null); const pop = useRef(null);
-  const hasil = useMemo(() => hitungPengingat(data || [], hari), [data, hari]);
+  const { ack, tandai, tandaiSemua } = useAck();
+  const [semua, setSemua] = useState(false);
+  const [saring, setSaring] = useState('semua'); // semua | segera | lewat
+  const mentah = useMemo(() => hitungPengingat(data || [], hari), [data, hari]);
+  const hasil = useMemo(() => terapkanAck(mentah, ack, semua), [mentah, ack, semua]);
   const badge = hasil.segera;
 
   const toggle = () => {
@@ -40,13 +44,18 @@ export default function Pengingat({ data, onGo }) {
         <div className="pg-head"><strong>Pengingat masa berlaku</strong>
           <span className="pg-win" role="group" aria-label="Rentang waktu">{WINDOWS.map(w => <button key={w} type="button" className={w === hari ? 'on' : ''} onClick={() => setHari(w)}>{w} hari</button>)}</span></div>
         <p className="pg-sum">{hasil.segera} segera habis (≤ {hari} hari){hasil.lewat ? `, ${hasil.lewat} sudah lewat` : ''}. Karyawan resign dan unit OFFHIRE tidak dihitung.</p>
+        <div className="pg-tools">
+          <span className="pg-win" role="group" aria-label="Saring status">{[['semua', 'Semua'], ['segera', 'Segera'], ['lewat', 'Lewat']].map(([k, l]) => <button key={k} type="button" className={saring === k ? 'on' : ''} onClick={() => setSaring(k)}>{l}</button>)}</span>
+          {(hasil.ditangani > 0 || semua) && <label className="pg-chk"><input type="checkbox" checked={semua} onChange={e => setSemua(e.target.checked)} /> Tampilkan yang sudah ditangani ({hasil.ditangani})</label>}
+        </div>
         <div className="pg-body">
-          {hasil.grup.map(g => <section key={g.key}>
+          {hasil.grup.map(g => { const daftar = g.items.filter(i => (saring === 'semua' ? true : saring === 'lewat' ? i.left < 0 : i.left >= 0)); return <section key={g.key}>
             <div className="pg-gh"><strong>{g.judul}</strong><span><b className={g.segera ? 'warn' : ''}>{g.segera}</b> segera{g.lewat ? ` · ${g.lewat} lewat` : ''}</span></div>
-            {!g.items.length ? <p className="pg-none">Tidak ada.</p> : <ul>{g.items.slice(0, 5).map(i => <li key={i.id}><span className="pg-n">{i.nama}<em>{i.detail}</em></span><span className={`pg-s ${i.left < 0 ? 'bad' : i.left <= 7 ? 'warn' : ''}`}>{sisaHari(i.left)}</span></li>)}</ul>}
-            {g.items.length > 5 && <p className="pg-more">dan {g.items.length - 5} lainnya</p>}
+            {!daftar.length ? <p className="pg-none">Tidak ada.</p> : <ul>{daftar.slice(0, 5).map(i => { const h = sudahDitangani(ack, i); return <li key={i.id} className={h ? 'pg-done' : ''}><span className="pg-n">{i.nama}<em>{i.detail}</em></span><span className={`pg-s ${i.left < 0 ? 'bad' : i.left <= 7 ? 'warn' : ''}`}>{sisaHari(i.left)}</span><button type="button" className="pg-ok" title={h ? 'Batalkan tanda ditangani' : 'Tandai sudah ditangani (muncul lagi kalau tanggal habisnya berubah)'} aria-label={h ? 'Batalkan tanda ditangani' : 'Tandai sudah ditangani'} onClick={() => tandai(i, !h)}>{h ? '↺' : '✓'}</button></li>; })}</ul>}
+            {daftar.length > 5 && <p className="pg-more">dan {daftar.length - 5} lainnya</p>}
             <button type="button" className="pg-go" onClick={() => { setOpen(false); onGo && onGo(g.menu); }}>Buka menu {g.judul}</button>
-          </section>)}
+            {daftar.some(i => !sudahDitangani(ack, i)) && <button type="button" className="pg-go pg-sec" onClick={() => { if (window.confirm(`Tandai ${daftar.filter(i => !sudahDitangani(ack, i)).length} butir ${g.judul} sebagai sudah ditangani?`)) tandaiSemua(daftar.filter(i => !sudahDitangani(ack, i))); }}>Tandai semua ditangani</button>}
+          </section>; })}
         </div>
       </div>, document.body)}
   </>;

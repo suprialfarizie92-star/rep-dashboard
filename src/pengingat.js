@@ -1,3 +1,4 @@
+import React from 'react';
 import { MOD_SPIP, daftarSpip, terapkanUnit, sisaHari as sisaSpip } from './spip.js';
 import { DAY, daysLeft, isLicense, isResigned, licenseDocs, resignedChecker, today, val } from './utils.js';
 
@@ -57,3 +58,26 @@ export function hitungPengingat(data, hari = 30) {
 }
 
 export const sisaHari = left => (left < 0 ? `Lewat ${-left} hari` : left === 0 ? 'Hari ini' : `${left} hari lagi`);
+
+// ---- Tandai "sudah ditangani": disimpan per perangkat. Muncul lagi bila tanggal habisnya berubah (mis. sudah diperpanjang) ----
+const ACK_KEY = 'rep.pg.ack';
+export const bacaAck = () => { try { return JSON.parse(localStorage.getItem(ACK_KEY)) || {}; } catch { return {}; } };
+export const simpanAck = a => { try { localStorage.setItem(ACK_KEY, JSON.stringify(a)); } catch { /* abaikan */ } window.dispatchEvent(new Event('rep-ack')); };
+export const tglBerakhir = left => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + left); return d.toISOString().slice(0, 10); };
+export const sudahDitangani = (ack, i) => ack[i.id] === tglBerakhir(i.left);
+/** Buang butir yang sudah ditangani (kecuali semua=true) dan hitung ulang jumlahnya. */
+export function terapkanAck(hasil, ack, semua = false) {
+  let ditangani = 0;
+  const grup = hasil.grup.map(g => {
+    const items = g.items.filter(i => { const h = sudahDitangani(ack, i); if (h) ditangani += 1; return semua || !h; });
+    return { ...g, items, lewat: items.filter(i => i.left < 0 && !sudahDitangani(ack, i)).length, segera: items.filter(i => i.left >= 0 && !sudahDitangani(ack, i)).length };
+  });
+  return { ...hasil, grup, ditangani, segera: grup.reduce((s, g) => s + g.segera, 0), lewat: grup.reduce((s, g) => s + g.lewat, 0) };
+}
+export function useAck() {
+  const [ack, setAck] = React.useState(bacaAck);
+  React.useEffect(() => { const f = () => setAck(bacaAck()); window.addEventListener('rep-ack', f); return () => window.removeEventListener('rep-ack', f); }, []);
+  const tandai = (i, ya) => { const a = { ...bacaAck() }; if (ya) a[i.id] = tglBerakhir(i.left); else delete a[i.id]; simpanAck(a); };
+  const tandaiSemua = items => { const a = { ...bacaAck() }; items.forEach(i => { a[i.id] = tglBerakhir(i.left); }); simpanAck(a); };
+  return { ack, tandai, tandaiSemua };
+}

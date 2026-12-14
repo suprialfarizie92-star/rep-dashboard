@@ -6,6 +6,13 @@ const NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 // Input absensi satu hari penuh: pilih tanggal, atur kode tiap orang, simpan sekaligus.
+const useHP = () => {
+  const q = '(max-width: 760px)';
+  const [hp, setHp] = useState(() => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(q).matches : false));
+  useEffect(() => { if (!window.matchMedia) return undefined; const m = window.matchMedia(q); const f = e => setHp(e.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return hp;
+};
+
 export default function AbsensiInput({ orang, periode, onRefresh, onPesan }) {
   const n = hariDalam(periode);
   const [y, m] = periode.split('-').map(Number);
@@ -14,6 +21,7 @@ export default function AbsensiInput({ orang, periode, onRefresh, onPesan }) {
   const [draft, setDraft] = useState({}); // id -> kode (hanya yang diubah)
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const hp = useHP();
   useEffect(() => { setTgl(awal()); setDraft({}); }, [periode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pindah = d => {
@@ -56,24 +64,42 @@ export default function AbsensiInput({ orang, periode, onRefresh, onPesan }) {
         <button type="button" className="btn primary" disabled={busy || !jmlUbah} onClick={simpan}>{busy ? 'Menyimpan...' : `Simpan${jmlUbah ? ` (${jmlUbah})` : ''}`}</button>
       </div>
       <p className="subtle" style={{ padding: '0 14px 8px' }}>{orang.length} orang · {kosong} belum terisi pada tanggal ini{jmlUbah ? ` · ${jmlUbah} perubahan belum disimpan` : ''}. Baris yang diubah ditandai kuning.</p>
+      {hp ? (
+        <div className="abi-cards">
+          {daftar.map(o => {
+            const k = kodeNow(o); const ubahnya = o.id in draft;
+            return (
+              <div key={o.id} className={`abi-card ${ubahnya ? 'ubah' : ''}`}>
+                <div className="abi-nama"><strong>{o.nama}</strong><small>{[o.amodi, o.jabatan].filter(Boolean).join(' · ')}</small></div>
+                <div className="abi-kode" role="radiogroup" aria-label={`Kode untuk ${o.nama}`}>
+                  {KODE.map(c => <button key={c} type="button" role="radio" aria-checked={k === c} className={k === c ? 'on' : ''} style={k === c ? { background: WARNA[c], borderColor: 'var(--text)' } : undefined} onClick={() => ubah(o, k === c ? '' : c)}>{c}</button>)}
+                </div>
+                <small className="abi-ket">{k ? KETERANGAN[k] : 'Belum diisi'}</small>
+              </div>
+            );
+          })}
+          {!daftar.length && <div className="no-results">Tidak ada yang cocok.</div>}
+        </div>
+      ) : (
       <div className="tr-scroll">
-        <table className="ttable">
-          <thead><tr><th>AMODI</th><th>Nama</th><th>Jabatan</th><th>Kode</th><th>Keterangan</th></tr></thead>
-          <tbody>
-            {daftar.map(o => {
-              const k = kodeNow(o); const ubahnya = o.id in draft;
-              return (
-                <tr key={o.id} style={ubahnya ? { outline: '2px solid #f59e0b', outlineOffset: -2 } : undefined}>
-                  <td>{o.amodi || '—'}</td><td><strong>{o.nama}</strong></td><td>{o.jabatan || '—'}</td>
-                  <td><select value={k} onChange={e => ubah(o, e.target.value)} style={{ background: k ? WARNA[k] : undefined, fontWeight: 700, minWidth: 74 }}><option value="">—</option>{KODE.map(c => <option key={c} value={c}>{c}</option>)}</select></td>
-                  <td>{k ? KETERANGAN[k] : <span className="muted-cell">Belum diisi</span>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {!daftar.length && <div className="no-results">Tidak ada yang cocok.</div>}
-      </div>
+          <table className="ttable">
+            <thead><tr><th>AMODI</th><th>Nama</th><th>Jabatan</th><th>Kode</th><th>Keterangan</th></tr></thead>
+            <tbody>
+              {daftar.map(o => {
+                const k = kodeNow(o); const ubahnya = o.id in draft;
+                return (
+                  <tr key={o.id} style={ubahnya ? { outline: '2px solid #f59e0b', outlineOffset: -2 } : undefined}>
+                    <td>{o.amodi || '—'}</td><td><strong>{o.nama}</strong></td><td>{o.jabatan || '—'}</td>
+                    <td><select value={k} onChange={e => ubah(o, e.target.value)} style={{ background: k ? WARNA[k] : undefined, fontWeight: 700, minWidth: 74 }}><option value="">—</option>{KODE.map(c => <option key={c} value={c}>{c}</option>)}</select></td>
+                    <td>{k ? KETERANGAN[k] : <span className="muted-cell">Belum diisi</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!daftar.length && <div className="no-results">Tidak ada yang cocok.</div>}
+        </div>
+        )}
     </div>
   );
 }

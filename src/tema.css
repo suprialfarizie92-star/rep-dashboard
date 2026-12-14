@@ -1,0 +1,30 @@
+/* Tema warna lembut: satu palet pastel untuk status, kartu, lencana, dan tabel, selaras dengan sidebar. */
+:root, :root[data-mode='light'] {
+  --ok:#2f8f64; --warn:#b7791f; --bad:#d9732b; --alert:#d6455a; --violet:#7c6bd6;
+  --radius-kartu:14px;
+  --shadow:0 2px 10px rgba(30,50,70,.06);
+  --shadow-lg:0 12px 36px rgba(30,50,70,.10);
+}
+:root[data-mode='dark'] {
+  --ok:#7fd6ae; --warn:#f1cf7a; --bad:#f2b184; --alert:#f29aa6; --violet:#bdb2f2;
+  --shadow:0 3px 14px rgba(0,0,0,.32);
+}
+/* kartu dan panel lebih lembut */
+.panel, .dsec, .hi-card, .record-modal { border-radius:var(--radius-kartu); }
+.dcard { border-radius:12px; background:color-mix(in srgb, var(--tone) 8%, var(--surface)); border-color:color-mix(in srgb, var(--tone) 20%, var(--surface)); }
+.dcard b { letter-spacing:-.4px; }
+.dsec { background:color-mix(in srgb, var(--tone) 3%, var(--surface)); border-color:color-mix(in srgb, var(--tone) 18%, var(--surface)); box-shadow:var(--shadow); }
+.dsec-head h3::before { width:8px; height:8px; opacity:.9; }
+/* lencana status berbentuk pil pastel */
+.badge, .sp-badge, .foto-badge { border-radius:999px; padding:3px 10px; font-weight:700; }
+.badge { background:color-mix(in srgb, var(--tone) 16%, var(--surface)); }
+/* tombol dan tab */
+.btn { border-radius:10px; }
+.module-tab, .seg-tabs button { border-radius:10px; }
+.module-tab.active { box-shadow:0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent); }
+/* tabel: baris lebih lega dan kepala tabel lembut */
+.ttable th { background:color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.ttable tbody tr:hover td { background:color-mix(in srgb, var(--accent) 5%, transparent); }
+/* lencana angka di bilah atas */
+.pg-badge { background:#e5566d; }
+.nav-badge { background:#f2c36b; color:#3b2a05; }

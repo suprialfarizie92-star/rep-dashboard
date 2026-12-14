@@ -5,7 +5,7 @@ import { buatKode, digits, keRekrutmen, keKaryawanPrefill, labelDari, urlTautan,
 import './dashboard.css';
 
 // Menu Pendaftaran (HR dan Admin): kotak masuk pendaftar dari formulir online + pengelolaan tautan formulir.
-// Aturan keamanan database membatasi tabel ini untuk Admin dan HR saja.
+// Aturan keamanan database membatasi tabel ini untuk Admin, HR, dan Editor yang diberi izin tulis Data_Rekrutmen.
 
 const JENIS = { kandidat: 'Calon karyawan', karyawan: 'Karyawan baru' };
 const STATUS = { baru: 'Baru', diterima: 'Diterima', ditolak: 'Ditolak' };
@@ -14,8 +14,9 @@ const tambahHari = n => { const d = new Date(); d.setDate(d.getDate() + n); d.se
 const tglInput = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const lamaKadaluarsa = t => !t.aktif || (t.berlaku_sampai && new Date(t.berlaku_sampai) < new Date());
 
-export default function Pendaftaran({ data = [], onTerimaKaryawan, onNotice, onRefreshData, refreshKey = 0 }) {
-  const [tab, setTab] = useState('pendaftar');
+export default function Pendaftaran({ data = [], onTerimaKaryawan, onNotice, onRefreshData, refreshKey = 0, tabAwal }) {
+  const [tab, setTab] = useState(tabAwal?.tab || 'pendaftar');
+  useEffect(() => { if (tabAwal?.tab) setTab(tabAwal.tab); }, [tabAwal?.k]); // eslint-disable-line react-hooks/exhaustive-deps
   const [daftar, setDaftar] = useState([]);
   const [tautan, setTautan] = useState([]);
   const [muat, setMuat] = useState(true);
@@ -33,7 +34,7 @@ export default function Pendaftaran({ data = [], onTerimaKaryawan, onNotice, onR
       supabase.from('pendaftaran').select('*').order('dibuat_at', { ascending: false }).limit(500),
       supabase.from('pendaftaran_tautan').select('*').order('dibuat_at', { ascending: false }).limit(200)
     ]);
-    if (a.error || b.error) setErr(`Gagal memuat: ${(a.error || b.error).message}. Menu ini hanya untuk akun Admin dan HR.`);
+    if (a.error || b.error) setErr(`Gagal memuat: ${(a.error || b.error).message}. Menu ini hanya untuk akun yang diberi izin (Admin, HR, atau Editor dengan izin tulis Data_Rekrutmen).`);
     else { setDaftar(a.data || []); setTautan(b.data || []); }
     setMuat(false);
   }, []);
@@ -102,7 +103,7 @@ export default function Pendaftaran({ data = [], onTerimaKaryawan, onNotice, onR
 
   return <div className="pdf-page">
     <section className="panel">
-      <div className="panel-heading"><div><h3>Pendaftaran online</h3><p className="subtle">Calon karyawan dan karyawan baru mengisi data lewat tautan formulir. Tidak ada dokumen yang diunggah. Data hanya terlihat oleh Admin dan HR.</p></div>
+      <div className="panel-heading"><div><h3>Pendaftaran online</h3><p className="subtle">Calon karyawan dan karyawan baru mengisi data lewat tautan formulir. Tidak ada dokumen yang diunggah. Data hanya terlihat oleh akun yang diberi izin (Admin, HR, dan Editor tepercaya).</p></div>
         <button type="button" className="btn light mini" onClick={muatSemua}>Perbarui</button></div>
       <div className="module-tabs" role="tablist" style={{ marginBottom: 12 }}>
         <button type="button" role="tab" aria-selected={tab === 'pendaftar'} className={`module-tab ${tab === 'pendaftar' ? 'active' : ''}`} onClick={() => setTab('pendaftar')}>Pendaftar{hitung.baru ? ` (${hitung.baru} baru)` : ''}</button>
@@ -260,7 +261,7 @@ function TabOnboarding({ data, lapor }) {
     (async () => {
       const r = await supabase.from('onboarding_item').select('amodi,item,selesai').limit(5000);
       if (!on) return;
-      if (r.error) setErr(`Gagal memuat checklist: ${r.error.message}. Menu ini hanya untuk akun Admin dan HR.`);
+      if (r.error) setErr(`Gagal memuat checklist: ${r.error.message}. Menu ini hanya untuk akun yang diberi izin (Admin, HR, atau Editor dengan izin tulis Data_Rekrutmen).`);
       else setSelesai(Object.fromEntries((r.data || []).filter(x => x.selesai).map(x => [`${x.amodi}|${x.item}`, true])));
       setMuat(false);
     })();

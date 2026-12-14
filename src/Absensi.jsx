@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import Icon from './Icon.jsx';
 import { FormModal, deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
@@ -21,8 +21,9 @@ const TONE_KODE = { P1: 'gray', P2: 'gray', S: 'amber', A: 'red', C: 'green', L:
 const bln3 = key => BULAN[Number(key.slice(5)) - 1].slice(0, 3);
 const REKAP_HEAD = ['W', 'M', 'Kerja', 'Off', 'P1', 'P2', 'S', 'A', 'C', 'L', 'SC', 'ATR'];
 
-export default function Absensi({ data, loading, canWrite, onRefresh }) {
-  const [tab, setTab] = useState('matriks');
+export default function Absensi({ data, loading, canWrite, onRefresh, tabAwal }) {
+  const [tab, setTab] = useState(tabAwal?.tab || 'matriks');
+  useEffect(() => { if (tabAwal?.tab) setTab(tabAwal.tab); }, [tabAwal?.k]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pilih, setPilih] = useState('');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState(null); // {id, d}
