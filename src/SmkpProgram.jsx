@@ -301,7 +301,7 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
           {isAdmin && !matriks && <label className="pg-cek"><input type="checkbox" checked={ubahPlan} onChange={e => setUbahPlan(e.target.checked)} /> Ubah rencana</label>}
           <span className="count">{tampil.length} aktivitas</span>
         </div>
-        {canWrite && !matriks && <p className="sm-sub">Isi kolom <b>Aktual {BULAN_PANJANG[bulan - 1]}</b>{isAdmin && ubahPlan ? <>, <b>Rencana {BULAN_PANJANG[bulan - 1]}</b>, dan <b>Target</b></> : null}. Angka tersimpan otomatis saat pindah kolom atau menekan Enter.</p>}
+        {canWrite && !matriks && <p className="sm-sub">Isi kolom <b>Aktual {BULAN_PANJANG[bulan - 1]}</b>{isAdmin && ubahPlan ? <> dan <b>Plan {BULAN_PANJANG[bulan - 1]}</b></> : null}. Angka tersimpan otomatis saat pindah kolom atau menekan Enter.</p>}
         {isAdmin && ubahPlan && !matriks && <p className="sm-sub">Mode ubah rencana aktif. Rencana yang diubah di sini akan diganti lagi dengan isi file bila TSP diimpor ulang.</p>}
         <div className="tr-scroll">
           {matriks ? (
@@ -321,18 +321,15 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
               ))}</tbody>
             </table>
           ) : (
-            <table className="ttable">
-              <thead><tr><th>Aktivitas</th><th>Frekuensi</th><th>PIC</th><th className="num">Target</th><th className="num">Plan {BULAN[bulan - 1]}</th><th className="num">Aktual {BULAN[bulan - 1]}</th><th>Ach {BULAN[bulan - 1]}</th><th className="num">Plan YTD</th><th className="num">Aktual YTD</th><th>Achievement YTD</th></tr></thead>
+            <table className="ttable pg-tengah">
+              <thead><tr><th>Aktivitas</th><th>Frekuensi</th><th>PIC</th><th>Plan {BULAN[bulan - 1]}</th><th>Aktual {BULAN[bulan - 1]}</th><th>Ach {BULAN[bulan - 1]}</th><th>Plan YTD</th><th>Aktual YTD</th><th>ACH YTD</th></tr></thead>
               <tbody>{grup.map(([nama, rs]) => (
                 <React.Fragment key={nama}>
-                  <tr className="sm-group"><td colSpan={10}>{nama}</td></tr>
+                  <tr className="sm-group"><td colSpan={9}>{nama}</td></tr>
                   {rs.map(r => { const p = jml(r, tspPlan, bulan), a = jml(r, tspAktual, bulan); return (
                     <tr key={r.row_index}>
                       <td className="pg-nama"><span className="pg-kode">{r.Kode}</span> {r.Aktivitas}<span className="sm-ref">{r.No}. {r.Program}</span></td>
                       <td>{r.Frekuensi || '—'}</td><td>{r.PIC || '—'}</td>
-                      <td className="num">{isAdmin && ubahPlan
-                        ? <SelAngka value={r.Target} label={`Target setahun ${r.Aktivitas}`} onSave={v => P.simpanSel(r, 'Target', v)} />
-                        : (r.Target === '' || r.Target === undefined ? '—' : fmt(Number(r.Target), 0))}</td>
                       <td className="num">{isAdmin && ubahPlan
                         ? <SelAngka value={r[`Plan ${bulan}`]} label={`Rencana ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Plan ${bulan}`, v)} />
                         : (r[`Plan ${bulan}`] === '' || r[`Plan ${bulan}`] === undefined ? '—' : fmt(tspPlan(r, bulan), 0))}</td>

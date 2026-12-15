@@ -84,3 +84,4 @@
 .pg-matriks td.pg-ap[data-tone='amber'] { background:color-mix(in srgb, var(--warn) 14%, transparent); }
 .pg-matriks td.pg-ap[data-tone='green'] { background:color-mix(in srgb, var(--ok, #16a34a) 10%, transparent); }
 .ttable td.pg-nama { white-space:normal; min-width:220px; max-width:360px; line-height:1.4; overflow:visible; text-overflow:clip; }
+.smkp .ttable.pg-tengah th { text-align:center; }
