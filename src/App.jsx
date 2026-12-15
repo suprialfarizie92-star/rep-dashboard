@@ -1407,7 +1407,11 @@ const buatTnaBaru = async () => {
     if (ada?.length) throw new Error(`TNA ${ke} sudah ada di server. Muat ulang halaman.`);
     for (let i = 0; i < recs.length; i += 100) {
       const { error } = await supabase.from('app_data').insert(recs.slice(i, i + 100));
-      if (error) throw error;
+      if (error) {
+        // Jangan tinggalkan tahun setengah jadi: hapus yang sudah masuk supaya bisa diulang.
+        await supabase.from('app_data').delete().in('module', MOD_TNA).gte('row_index', basisTna(ke)).lt('row_index', basisTna(ke + 1));
+        throw error;
+      }
     }
     setPilihTna(ke);
     setNotice(`TNA ${ke} dibuat dari TNA ${tahunTna} (${nPlan} karyawan).`);
@@ -1464,6 +1468,11 @@ const importWorkbook = async (file, only = null) => {
       if (isian === null) { setImportStatus('Impor dibatalkan.'); return; }
       tahunImporTna = Number(String(isian).trim());
       if (!Number.isInteger(tahunImporTna) || tahunImporTna < 2000 || tahunImporTna > 2100) throw new Error('Tahun TNA tidak valid. Impor dibatalkan.');
+      const ringkas = sheetTna.map(x => {
+        const ada = overviewAll.filter(r => r.module === x.moduleKey && tahunBaris(r) === tahunImporTna).length;
+        return `- ${x.moduleKey}: ${ada ? `${ada} baris TNA ${tahunImporTna} saat ini diganti dengan` : 'baru,'} ${x.parsed.length} baris dari file`;
+      }).join('\n');
+      if (!window.confirm(`Impor sebagai TNA ${tahunImporTna}:\n${ringkas}\n\nTNA tahun lain tidak berubah. Data lama disimpan sebagai snapshot lebih dulu. Lanjutkan?`)) { setImportStatus('Impor dibatalkan.'); return; }
     }
 
     if (!preparedSheets.length) {
@@ -1590,7 +1599,8 @@ const saveRecord = async (formData) => {
 
     const rowIndex = modal.row?.row_index ?? maxIndex + 1;
     // Baris TNA baru masuk ke tahun yang sedang dipilih.
-    if (tna && !modal.row) formData = { ...formData, Tahun: tahunTna };
+    // Baris lama tetap di tahunnya (kolom Tahun tidak bisa dipindah lewat form).
+    if (tna) formData = { ...formData, Tahun: modal.row ? tahunBaris(modal.row) : tahunTna };
 
     if (modal.row) {
       const { error } = await supabase

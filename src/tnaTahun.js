@@ -1,5 +1,3 @@
-import { groupsOf } from './training.js';
-
 // TNA disimpan per tahun: tiap baris TNA_Plan / TNA_Realisasi punya kolom Tahun.
 // Baris lama (sebelum ada pembagian tahun) tidak punya kolom itu dan dianggap tahun TAHUN_AWAL_TNA.
 // Nomor baris tahun baru: tahun * 100000 + urutan, supaya tidak bertabrakan antar-tahun.
@@ -31,21 +29,23 @@ export function tahunDariTeks(...teks) {
   return null;
 }
 
+// Kolom identitas karyawan di TNA_Realisasi; kolom lain (tanggal training, AKTUAL, kolom tanpa judul) milik tahun itu.
+const IDENTITAS = /^(no|nrp|amodi|nrp amodi|nama|name|jabatan|position|posisi|department|departemen|dept|divisi|section|seksi|tahun)$/i;
+
 /**
  * Salin TNA satu tahun ke tahun berikutnya.
  * Plan disalin apa adanya (jadwal training per karyawan). Realisasi disalin hanya identitasnya:
- * kolom training dikosongkan karena tahun baru belum ada realisasi.
+ * semua kolom lain dikosongkan karena tahun baru belum ada realisasi.
  * Karyawan yang sudah resign (gone) tidak ikut.
  */
 export function salinTna(data, dari, ke, gone = () => false) {
-  const latih = new Set(groupsOf(data).flatMap(([, n]) => n.map(x => String(x).trim().toLowerCase())));
   const out = [];
   MOD_TNA.forEach(module => {
     const asal = (data || []).filter(x => x.module === module && tahunBaris(x) === dari && !gone(x.data || {}))
       .sort((a, b) => a.row_index - b.row_index);
     asal.forEach((x, i) => {
       const d = { ...(x.data || {}) };
-      if (module === 'TNA_Realisasi') Object.keys(d).forEach(k => { if (latih.has(String(k).trim().toLowerCase())) d[k] = ''; });
+      if (module === 'TNA_Realisasi') Object.keys(d).forEach(k => { if (!IDENTITAS.test(String(k).trim())) d[k] = ''; });
       d.Tahun = ke;
       out.push({ module, row_index: basisTna(ke) + i + 1, data: d });
     });

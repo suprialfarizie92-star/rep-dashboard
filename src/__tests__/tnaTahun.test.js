@@ -5,7 +5,7 @@ const baris = (module, row_index, data) => ({ module, row_index, data });
 const data = [
   baris('TNA_Plan', 4, { NRP: 'A1', NAMA: 'Budi', DDT: '1', LOTO: '' }),
   baris('TNA_Plan', 5, { NRP: 'A2', NAMA: 'Sari', DDT: '1', LOTO: '1' }),
-  baris('TNA_Realisasi', 4, { NRP: 'A1', NAMA: 'Budi', DDT: '2026-03-01', 'Catatan lain': 'tetap' }),
+  baris('TNA_Realisasi', 4, { NO: 1, NRP: 'A1', NAMA: 'Budi', POSITION: 'Mekanik', DEPARTMENT: 'Plant', DDT: '2026-03-01', AKTUAL: 3, Kolom_26: '2026-05-02' }),
   baris('TNA_Plan', basisTna(2027) + 1, { NRP: 'A1', NAMA: 'Budi', DDT: '1', Tahun: 2027 }),
   baris('Data_Karyawan', 1, { NRP: 'A1' })
 ];
@@ -30,14 +30,14 @@ describe('TNA per tahun', () => {
     expect(tahunAktifTna([], null, now)).toBe(2026);
   });
 
-  it('salinTna: plan utuh, realisasi training dikosongkan, resign tidak ikut', () => {
+  it('salinTna: plan utuh, realisasi selain identitas dikosongkan, resign tidak ikut', () => {
     const gone = r => r.NRP === 'A2';
     const hasil = salinTna(data, 2026, 2028, gone);
     const plan = hasil.filter(r => r.module === 'TNA_Plan');
     const real = hasil.filter(r => r.module === 'TNA_Realisasi');
     expect(plan).toHaveLength(1);
     expect(plan[0]).toEqual({ module: 'TNA_Plan', row_index: basisTna(2028) + 1, data: { NRP: 'A1', NAMA: 'Budi', DDT: '1', LOTO: '', Tahun: 2028 } });
-    expect(real[0].data).toEqual({ NRP: 'A1', NAMA: 'Budi', DDT: '', 'Catatan lain': 'tetap', Tahun: 2028 });
+    expect(real[0].data).toEqual({ NO: 1, NRP: 'A1', NAMA: 'Budi', POSITION: 'Mekanik', DEPARTMENT: 'Plant', DDT: '', AKTUAL: '', Kolom_26: '', Tahun: 2028 });
   });
 
   it('tahun dibaca dari judul atau nama file', () => {
