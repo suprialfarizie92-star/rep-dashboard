@@ -1,11 +1,13 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import * as XLSX from 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
+// Server Supabase tidak mengizinkan impor dari cdn.sheetjs.com. Celah keamanan xlsx 0.18.5 hanya pada
+// saat MEMBACA file Excel; fungsi ini hanya MENULIS, jadi aman dipakai di sini.
+import * as XLSX from 'npm:xlsx@0.18.5';
 
 // Backup otomatis ke Google Drive (folder "Backup REP Dashboard").
 // Dipanggil oleh jadwal pg_cron tiap minggu (header x-backup-secret) atau oleh Admin dari Pengaturan (login Admin).
 // Rahasia yang dipakai (Supabase > Edge Functions > Secrets):
 //   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN  — sudah ada, sama dengan upload-foto-drive
-//   BACKUP_SECRET                                                 — baru, isi bebas (acak panjang), sama dengan yang di Vault
+// Rahasia pemanggil jadwal dibuat otomatis di Vault database; tidak perlu diisi manual.
 // Hasil tiap backup: 1 file Excel (satu sheet per menu, format sama dengan Backup Lengkap di aplikasi)
 // dan 1 file JSON (data mentah persis, untuk pemulihan). Backup yang lebih lama dari SIMPAN file dihapus otomatis.
 const FOLDER = 'Backup REP Dashboard';
@@ -91,8 +93,12 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   try {
     // Izin: jadwal (rahasia cocok) atau Admin yang sedang login.
-    const rahasia = Deno.env.get('BACKUP_SECRET') || '';
-    const dariJadwal = !!rahasia && req.headers.get('x-backup-secret') === rahasia;
+    // Rahasia jadwal dibuat acak di Vault database (migrasi 20261214_backup_drive.sql) dan dibaca lewat fungsi
+    // yang hanya boleh dipanggil service_role, jadi tidak ada yang perlu mengisi atau mengetahuinya.
+    const { data: rahasiaVault } = await admin.rpc('backup_rahasia');
+    const rahasia = String(rahasiaVault || Deno.env.get('BACKUP_SECRET') || '');
+    const dikirim = req.headers.get('x-backup-secret') || '';
+    const dariJadwal = rahasia.length >= 32 && dikirim.length === rahasia.length && dikirim === rahasia;
     if (!dariJadwal) {
       const anon = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: req.headers.get('Authorization') || '' } } });
       const { data: u } = await anon.auth.getUser();

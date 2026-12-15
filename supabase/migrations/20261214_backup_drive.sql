@@ -1,23 +1,34 @@
 -- =====================================================================
 -- Backup otomatis mingguan ke Google Drive
--- Prasyarat (lihat supabase/PANDUAN-FITUR-BARU.md):
---   1. Edge Function `backup-drive` sudah di-deploy (dengan --no-verify-jwt).
---   2. Secret BACKUP_SECRET sudah diisi di Edge Functions → Secrets.
--- Lalu jalankan file ini SEKALI di SQL Editor, SETELAH mengganti GANTI_DENGAN_BACKUP_SECRET
--- di bawah dengan nilai BACKUP_SECRET yang sama persis. Jangan commit file yang sudah berisi rahasia.
+-- Prasyarat: Edge Function `backup-drive` sudah di-deploy (verify_jwt = false;
+-- fungsi itu memeriksa sendiri: rahasia jadwal atau login Admin).
+-- Tidak ada yang perlu diisi manual: rahasia pemanggil dibuat ACAK oleh database,
+-- disimpan terenkripsi di Vault, dan tidak pernah ditampilkan ke siapa pun.
+-- Aman dijalankan ulang.
 -- =====================================================================
 
 create extension if not exists pg_net;
 
--- Simpan rahasia di Vault (terenkripsi), bukan di teks jadwal.
+-- Rahasia acak 64 karakter, hanya dibuat bila belum ada.
 do $$
 begin
-  if exists (select 1 from vault.secrets where name = 'backup_secret') then
-    perform vault.update_secret((select id from vault.secrets where name = 'backup_secret'), 'GANTI_DENGAN_BACKUP_SECRET');
-  else
-    perform vault.create_secret('GANTI_DENGAN_BACKUP_SECRET', 'backup_secret', 'Rahasia pemanggil Edge Function backup-drive');
+  if not exists (select 1 from vault.secrets where name = 'backup_secret') then
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'backup_secret', 'Rahasia pemanggil Edge Function backup-drive (dibuat otomatis)');
   end if;
 end $$;
+
+-- Edge Function membaca rahasia lewat fungsi ini; hanya service_role (server) yang boleh memanggilnya.
+create or replace function public.backup_rahasia()
+returns text
+language sql
+stable
+security definer
+set search_path = vault, public
+as $$
+  select decrypted_secret from vault.decrypted_secrets where name = 'backup_secret';
+$$;
+revoke all on function public.backup_rahasia() from public, anon, authenticated;
+grant execute on function public.backup_rahasia() to service_role;
 
 -- Setiap Minggu 19:00 UTC (Senin 03:00 WITA): panggil fungsi backup.
 -- Jadwal snapshot-mingguan yang sudah ada (Sabtu 18:00 UTC) tetap berjalan; keduanya saling melengkapi.
