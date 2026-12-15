@@ -62,6 +62,10 @@
 .module-tab { height:34px; padding:0 14px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text-2); font-size:.75rem; font-weight:700; white-space:nowrap; }
 .module-tab.active { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 @media (max-width:720px) { .module-tabs { padding:10px 14px 0; } }
+.tna-tahun { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 28px 0; }
+.tna-tahun label { display:flex; align-items:center; gap:8px; font-size:.75rem; font-weight:700; color:var(--text-2); }
+.tna-tahun select { height:32px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); padding:0 8px; font-weight:700; }
+@media (max-width:720px) { .tna-tahun { padding:10px 14px 0; } }
 
 /* ---- Halaman Training ---- */
 .tr-stats { grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); }

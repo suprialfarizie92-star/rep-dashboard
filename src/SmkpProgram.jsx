@@ -197,6 +197,37 @@ function TombolImpor({ P, parse, kunciFn, kolomAktual, nama, keterangan, loading
   );
 }
 
+/** Buat tahun baru tanpa impor: rencana disalin dari tahun yang dipilih, kolom aktual/realisasi dikosongkan. */
+function TombolSalin({ P, kolomAktual, nama, loading }) {
+  const [sibuk, setSibuk] = useState(false);
+  const salin = async () => {
+    const dari = P.tahun;
+    const usul = Math.max(dari, ...P.tahunList) + 1;
+    const isian = window.prompt(`Buat ${nama} tahun berapa?\n\nRencana disalin dari ${nama} ${dari}. Kolom ${nama === 'TSP' ? 'aktual' : 'realisasi'} dikosongkan.`, String(usul));
+    if (isian === null) return;
+    const ke = Number(String(isian).trim());
+    if (!Number.isInteger(ke) || ke < 2000 || ke > 2100) { P.onNotice?.('Tahun tidak valid.'); return; }
+    setSibuk(true);
+    try {
+      const [asal, tujuan] = await Promise.all([P.bacaTahun(dari), P.bacaTahun(ke)]);
+      if (tujuan.length) throw new Error(`${nama} ${ke} sudah ada (${tujuan.length} baris). Pilih tahun ${ke} di pilihan Tahun.`);
+      if (!asal.length) throw new Error(`${nama} ${dari} kosong.`);
+      if (!window.confirm(`Buat ${nama} ${ke} dari ${nama} ${dari}: ${asal.length} baris.\n\nSetelah dibuat, centang "Ubah rencana" untuk menyesuaikan rencana ${ke}. ${nama} ${dari} tidak berubah. Lanjutkan?`)) return;
+      const hapus = new Set(kolomAktual);
+      const list = asal.map(({ row_index: _ri, ...d }) => Object.fromEntries(Object.entries(d).filter(([k]) => !hapus.has(k))));
+      await P.simpanTahun(ke, list, `Sebelum membuat ${nama} ${ke} dari ${dari}`);
+      P.setTahun(ke);
+      P.onNotice?.(`${nama} ${ke} dibuat dari ${nama} ${dari} (${list.length} baris).`);
+      await P.onRefresh?.();
+    } catch (err) {
+      P.onNotice?.(`Gagal membuat ${nama} baru: ${err.message}`);
+    } finally {
+      setSibuk(false);
+    }
+  };
+  return <button type="button" className="btn light" disabled={sibuk || loading || !P.tahun} onClick={salin}><Icon name="plus" size={15} /> {sibuk ? 'Membuat...' : 'Buat tahun baru'}</button>;
+}
+
 function Kosong({ nama, bisaImpor, contoh }) {
   return (
     <section className="panel tr-panel">
@@ -256,6 +287,7 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
       <PilihTahun P={P} />
       {isAdmin && <TombolImpor P={P} loading={loading} parse={parseTsp} kunciFn={kunciTsp} kolomAktual={KOLOM_AKTUAL_TSP} nama="TSP"
         keterangan={h => (h.adaAktual ? 'File berisi sheet evaluasi: rencana (revisi) dan aktual diambil dari sheet itu.' : 'File hanya berisi rencana: aktual diisi di aplikasi.')} />}
+      {isAdmin && P.tahun && <TombolSalin P={P} loading={loading} kolomAktual={KOLOM_AKTUAL_TSP} nama="TSP" />}
       {P.rows.length > 0 && <button type="button" className="btn light" onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>}
     </div>
   );
@@ -393,6 +425,7 @@ export function ProgramRkab({ data, loading, canWrite, isAdmin, onRefresh, onNot
       <PilihTahun P={P} />
       {isAdmin && <TombolImpor P={P} loading={loading} parse={parseRkab} kunciFn={kunciRkab} kolomAktual={KOLOM_REAL_RKAB} nama="RKAB"
         keterangan={() => 'Yang dibaca: sheet rencana bulanan (PLAN RKAB). Realisasi diisi di aplikasi.'} />}
+      {isAdmin && P.tahun && <TombolSalin P={P} loading={loading} kolomAktual={KOLOM_REAL_RKAB} nama="RKAB" />}
       {P.rows.length > 0 && <button type="button" className="btn light" onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>}
     </div>
   );
