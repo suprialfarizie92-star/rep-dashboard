@@ -220,6 +220,7 @@ function batasBulan(tahun, rows, kolomAktual) {
 // ======================================================================= TSP
 export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNotice }) {
   const P = useProgram({ data, module: MOD_TSP, onNotice, onRefresh });
+  const [ubahPlan, setUbahPlan] = useState(false);
   const sampai = P.tahun ? batasBulan(P.tahun, P.rows, b => [`Aktual ${b}`]) : 0;
   const [bln, setBln] = useState(null);
   const bulan = bln || bulanAwal(P.tahun);
@@ -297,9 +298,11 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
           <select className="dash-select" value={bag} onChange={e => setBag(e.target.value)} aria-label="Bagian"><option value="">Semua bagian</option>{S.bagian.map(b => <option key={b.nama} value={b.nama}>{b.nama}</option>)}</select>
           <label className="pg-cek"><input type="checkbox" checked={telat} onChange={e => setTelat(e.target.checked)} /> Hanya di bawah rencana</label>
           <label className="pg-cek"><input type="checkbox" checked={matriks} onChange={e => setMatriks(e.target.checked)} /> Tampilkan 12 bulan</label>
+          {isAdmin && !matriks && <label className="pg-cek"><input type="checkbox" checked={ubahPlan} onChange={e => setUbahPlan(e.target.checked)} /> Ubah rencana</label>}
           <span className="count">{tampil.length} aktivitas</span>
         </div>
-        {canWrite && !matriks && <p className="sm-sub">Isi kolom <b>Aktual {BULAN_PANJANG[bulan - 1]}</b>. Angka tersimpan otomatis saat pindah kolom atau menekan Enter.</p>}
+        {canWrite && !matriks && <p className="sm-sub">Isi kolom <b>Aktual {BULAN_PANJANG[bulan - 1]}</b>{isAdmin && ubahPlan ? <>, <b>Rencana {BULAN_PANJANG[bulan - 1]}</b>, dan <b>Target</b></> : null}. Angka tersimpan otomatis saat pindah kolom atau menekan Enter.</p>}
+        {isAdmin && ubahPlan && !matriks && <p className="sm-sub">Mode ubah rencana aktif. Rencana yang diubah di sini akan diganti lagi dengan isi file bila TSP diimpor ulang.</p>}
         <div className="tr-scroll">
           {matriks ? (
             <table className="ttable pg-matriks">
@@ -326,12 +329,16 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
                   {rs.map(r => { const p = jml(r, tspPlan, sampai), a = jml(r, tspAktual, sampai); return (
                     <tr key={r.row_index}>
                       <td className="pg-nama"><span className="pg-kode">{r.Kode}</span> {r.Aktivitas}<span className="sm-ref">{r.No}. {r.Program}</span></td>
-                      <td className="num">{r[`Plan ${bulan}`] === '' || r[`Plan ${bulan}`] === undefined ? '—' : fmt(tspPlan(r, bulan), 0)}</td>
+                      <td className="num">{isAdmin && ubahPlan
+                        ? <SelAngka value={r[`Plan ${bulan}`]} label={`Rencana ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Plan ${bulan}`, v)} />
+                        : (r[`Plan ${bulan}`] === '' || r[`Plan ${bulan}`] === undefined ? '—' : fmt(tspPlan(r, bulan), 0))}</td>
                       <td className="num">{canWrite
                         ? <SelAngka value={r[`Aktual ${bulan}`]} label={`Aktual ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Aktual ${bulan}`, v)} />
                         : (r[`Aktual ${bulan}`] === '' || r[`Aktual ${bulan}`] === undefined ? '—' : fmt(tspAktual(r, bulan), 0))}</td>
                       <td><Bar v={rasio(a, p)} /></td><td className="num">{fmt(p, 0)}</td><td className="num">{fmt(a, 0)}</td>
-                      <td className="num">{r.Target === '' || r.Target === undefined ? '—' : fmt(Number(r.Target), 0)}</td><td>{r.Frekuensi || '—'}</td><td>{r.PIC || '—'}</td>
+                      <td className="num">{isAdmin && ubahPlan
+                        ? <SelAngka value={r.Target} label={`Target setahun ${r.Aktivitas}`} onSave={v => P.simpanSel(r, 'Target', v)} />
+                        : (r.Target === '' || r.Target === undefined ? '—' : fmt(Number(r.Target), 0))}</td><td>{r.Frekuensi || '—'}</td><td>{r.PIC || '—'}</td>
                     </tr>
                   ); })}
                 </React.Fragment>
@@ -349,6 +356,7 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
 // ======================================================================= RKAB
 export function ProgramRkab({ data, loading, canWrite, isAdmin, onRefresh, onNotice }) {
   const P = useProgram({ data, module: MOD_RKAB, onNotice, onRefresh });
+  const [ubahPlan, setUbahPlan] = useState(false);
   const sampai = P.tahun ? batasBulan(P.tahun, P.rows, b => [`Real Keg ${b}`, `Real IDR ${b}`]) : 0;
   const [bln, setBln] = useState(null);
   const bulan = bln || bulanAwal(P.tahun);
@@ -392,6 +400,7 @@ export function ProgramRkab({ data, loading, canWrite, isAdmin, onRefresh, onNot
   const sel = (r, kolom, ket, lebar) => (canWrite
     ? <SelAngka value={r[kolom]} lebar={lebar} label={`${ket} ${BULAN_PANJANG[bulan - 1]} ${r.Uraian}`} onSave={v => P.simpanSel(r, kolom, v)} />
     : (r[kolom] === '' || r[kolom] === undefined ? '—' : fmt(Number(r[kolom]), 0)));
+  const selPlan = (r, kolom, ket, lebar) => <SelAngka value={r[kolom]} lebar={lebar} label={`${ket} ${BULAN_PANJANG[bulan - 1]} ${r.Uraian}`} onSave={v => P.simpanSel(r, kolom, v)} />;
   return (
     <>
       {alat}
@@ -429,9 +438,11 @@ export function ProgramRkab({ data, loading, canWrite, isAdmin, onRefresh, onNot
           <PilihBulan value={bulan} onChange={setBln} />
           <input className="dash-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Cari mata anggaran" aria-label="Cari mata anggaran" />
           <select className="dash-select" value={bag} onChange={e => setBag(e.target.value)} aria-label="Bagian"><option value="">Semua bagian</option>{S.bagian.map(b => <option key={b.nama} value={b.nama}>{b.nama}</option>)}</select>
+          {isAdmin && <label className="pg-cek"><input type="checkbox" checked={ubahPlan} onChange={e => setUbahPlan(e.target.checked)} /> Ubah rencana</label>}
           <span className="count">{tampil.length} mata anggaran</span>
         </div>
-        {canWrite && <p className="sm-sub">Isi realisasi kegiatan dan biaya (Rupiah) untuk <b>{BULAN_PANJANG[bulan - 1]}</b>. Angka tersimpan otomatis saat pindah kolom atau menekan Enter.</p>}
+        {canWrite && <p className="sm-sub">Isi realisasi{isAdmin && ubahPlan ? ' dan rencana' : ''} kegiatan dan biaya (Rupiah) untuk <b>{BULAN_PANJANG[bulan - 1]}</b>. Angka tersimpan otomatis saat pindah kolom atau menekan Enter.</p>}
+        {isAdmin && ubahPlan && <p className="sm-sub">Mode ubah rencana aktif. Rencana yang diubah di sini akan diganti lagi dengan isi file bila RKAB diimpor ulang.</p>}
         <div className="tr-scroll">
           <table className="ttable">
             <thead><tr><th>Mata anggaran</th><th className="num">Rencana keg.</th><th className="num">Realisasi keg.</th><th className="num">Rencana biaya</th><th className="num">Realisasi biaya</th><th>Serapan s.d.</th><th className="num">Rencana s.d.</th><th className="num">Realisasi s.d.</th><th>Satuan</th></tr></thead>
@@ -442,9 +453,9 @@ export function ProgramRkab({ data, loading, canWrite, isAdmin, onRefresh, onNot
                 {rs.map(r => { const pi = jml(r, rkPlanIdr, sampai), ri = jml(r, rkRealIdr, sampai); return (
                   <tr key={r.row_index}>
                     <td className="pg-nama"><span className="pg-kode">{r.Kode}</span> {r.Uraian}</td>
-                    <td className="num">{fmt(rkPlanKeg(r, bulan), 0)}</td>
+                    <td className="num">{isAdmin && ubahPlan ? selPlan(r, `Plan Keg ${bulan}`, 'Rencana kegiatan', 56) : fmt(rkPlanKeg(r, bulan), 0)}</td>
                     <td className="num">{sel(r, `Real Keg ${bulan}`, 'Realisasi kegiatan', 56)}</td>
-                    <td className="num">{rp(rkPlanIdr(r, bulan))}</td>
+                    <td className="num">{isAdmin && ubahPlan ? selPlan(r, `Plan IDR ${bulan}`, 'Rencana biaya', 120) : rp(rkPlanIdr(r, bulan))}</td>
                     <td className="num">{sel(r, `Real IDR ${bulan}`, 'Realisasi biaya', 120)}</td>
                     <td><Bar v={rasio(ri, pi)} t={toneSerapan(rasio(ri, pi))} /></td><td className="num">{rp(pi)}</td><td className="num">{rp(ri)}</td><td>{r.Satuan || '—'}</td>
                   </tr>
