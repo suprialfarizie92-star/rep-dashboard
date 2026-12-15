@@ -24,6 +24,8 @@ const jml = (r, f, sampai) => BLN.filter(b => b <= sampai).reduce((s, b) => s + 
 const Bar = ({ v, t }) => (
   <div className="pcell" data-tone={t || tone(v)}><div className="pbar"><i style={{ width: `${Math.min(100, (v || 0) * 100)}%` }} /></div><span>{pct(v)}</span></div>
 );
+/** Persentase ringkas berwarna; '—' bila belum bisa dihitung. */
+const Ach = ({ v }) => (v === null || v === undefined ? <span className="pg-ach">—</span> : <span className="pg-ach" data-tone={tone(v)}>{pct(v)}</span>);
 const Kartu = ({ v, label, t }) => <div className="dcard static" data-tone={t}><b>{v}</b><span>{label}</span></div>;
 
 /** Sel angka yang disimpan saat fokus pindah (atau Enter). Esc membatalkan. */
@@ -329,15 +331,15 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
                   {rs.map(r => { const p = jml(r, tspPlan, bulan), a = jml(r, tspAktual, bulan); return (
                     <tr key={r.row_index}>
                       <td className="pg-nama"><span className="pg-kode">{r.Kode}</span> {r.Aktivitas}<span className="sm-ref">{r.No}. {r.Program}</span></td>
-                      <td>{r.Frekuensi || '—'}</td><td>{r.PIC || '—'}</td>
+                      <td className="pg-ket">{r.Frekuensi || '—'}</td><td className="pg-ket">{r.PIC || '—'}</td>
                       <td className="num">{isAdmin && ubahPlan
                         ? <SelAngka value={r[`Plan ${bulan}`]} label={`Rencana ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Plan ${bulan}`, v)} />
                         : (r[`Plan ${bulan}`] === '' || r[`Plan ${bulan}`] === undefined ? '—' : fmt(tspPlan(r, bulan), 0))}</td>
                       <td className="num">{canWrite
                         ? <SelAngka value={r[`Aktual ${bulan}`]} label={`Aktual ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Aktual ${bulan}`, v)} />
                         : (r[`Aktual ${bulan}`] === '' || r[`Aktual ${bulan}`] === undefined ? '—' : fmt(tspAktual(r, bulan), 0))}</td>
-                      <td><Bar v={rasio(tspAktual(r, bulan), tspPlan(r, bulan))} /></td>
-                      <td className="num">{fmt(p, 0)}</td><td className="num">{fmt(a, 0)}</td><td><Bar v={rasio(a, p)} /></td>
+                      <td><Ach v={r[`Aktual ${bulan}`] === '' || r[`Aktual ${bulan}`] === undefined ? null : rasio(tspAktual(r, bulan), tspPlan(r, bulan))} /></td>
+                      <td className="num">{fmt(p, 0)}</td><td className="num">{fmt(a, 0)}</td><td><Ach v={rasio(a, p)} /></td>
                     </tr>
                   ); })}
                 </React.Fragment>
