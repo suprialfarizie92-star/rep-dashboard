@@ -24,6 +24,8 @@ export const MODULES = [
   ['SMKP_Item', 'SMKP - Butir Penilaian', 'audit'],
   ['SMKP_Temuan', 'SMKP - Temuan & Tindak Lanjut', 'audit'],
   ['Data_SMKPDok', 'SMKP - Dokumen Bukti', 'audit'],
+  ['SMKP_TSP', 'SMKP - Tujuan Sasaran Program (TSP)', 'audit'],
+  ['SMKP_RKAB', 'SMKP - RKAB Keselamatan', 'audit'],
   ['SHE_Statistik', 'SHE - Statistik Insiden', 'report'],
   ['SHE_Insiden', 'SHE - Catatan Insiden', 'report'],
   ['SHE_Target', 'SHE - Target Performance', 'report'],

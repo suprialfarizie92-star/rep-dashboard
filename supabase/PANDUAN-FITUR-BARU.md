@@ -55,3 +55,18 @@ where tabel in ('backup_drive', 'backup_drive_gagal') order by waktu desc limit 
   bila pengguna mencoba keluar sebelum isian itu terkirim.
 - Kartu QR hanya berisi alamat aplikasi + AMODI/NRP. Yang memindai tetap harus login dan punya akses
   Data Karyawan untuk melihat profil.
+
+---
+
+## 4. SMKP: Program kerja (TSP) dan Anggaran (RKAB) — 15 Des 2026
+
+Supabase → **SQL Editor** → jalankan `supabase/migrations/20261215_smkp_tsp_rkab.sql`. Akun yang sudah punya
+izin menu SMKP otomatis mendapat izin TSP dan RKAB. Sebelum ini dijalankan, kedua tab hanya muncul untuk Admin.
+
+Cara pakai: menu SMKP → tab **Program kerja (TSP)** / **Anggaran (RKAB)** → Admin klik **Impor Excel**.
+- TSP: file berisi sheet `TSP` dan/atau `EVALUASI TSP`. Bila ada sheet evaluasi, rencana (revisi) dan aktual diambil dari sana.
+- RKAB: sheet `PLAN RKAB` (Kegiatan & IDR per bulan). Realisasi diisi di aplikasi per bulan.
+- Impor ulang: rencana diganti isi file; aktual yang diisi di aplikasi tetap dipakai bila sel yang sama di file kosong.
+  Data lama disimpan sebagai snapshot lebih dulu.
+
+Catatan: siapa pun yang punya izin ubah menu SMKP bisa mengisi aktual TSP/RKAB (dan juga data audit SMKP).

@@ -66,3 +66,21 @@
 .dkb-form { display:grid; gap:10px; padding:18px 20px; max-width:480px; width:100%; }
 .dkb-form label { display:grid; gap:4px; font-size:.75rem; }
 @media (max-width:760px) { .dkb-list li { flex-wrap:wrap; } .dkb-aksi { width:100%; justify-content:flex-end; } }
+
+/* Program kerja: TSP dan RKAB */
+.pg-alat { justify-content:flex-end; }
+.pg-sel { height:30px; border:1px solid var(--line); border-radius:7px; background:var(--surface-2); color:var(--text); padding:0 8px; font-size:.75rem; text-align:right; font-variant-numeric:tabular-nums; }
+.pg-sel:focus { outline:2px solid var(--accent); outline-offset:-1px; background:var(--surface); }
+.pg-sel[aria-invalid='true'] { border-color:var(--alert); outline-color:var(--alert); }
+.pg-link { border:0; background:none; padding:0; color:var(--text); font:inherit; text-align:left; cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; }
+.pg-link[aria-pressed='true'] { color:var(--accent); font-weight:700; text-decoration-style:solid; }
+.smkp .lic-bar .pg-cek { display:flex; flex-direction:row; align-items:center; gap:6px; font-size:.75rem; white-space:nowrap; }
+.smkp .lic-bar .pg-cek input { width:auto; height:auto; margin:0; }
+.pg-kode { display:inline-block; min-width:34px; color:var(--muted); font-size:.6875rem; font-variant-numeric:tabular-nums; }
+.ttable tr.pg-pudar td { opacity:.5; }
+.ttable tr.pg-sub td { font-weight:700; font-size:.6875rem; color:var(--text-2); padding-left:18px; }
+.pg-matriks td.pg-ap { font-size:.6875rem; white-space:nowrap; }
+.pg-matriks td.pg-ap[data-tone='red'] { background:color-mix(in srgb, var(--alert) 12%, transparent); }
+.pg-matriks td.pg-ap[data-tone='amber'] { background:color-mix(in srgb, var(--warn) 14%, transparent); }
+.pg-matriks td.pg-ap[data-tone='green'] { background:color-mix(in srgb, var(--ok, #16a34a) 10%, transparent); }
+.ttable td.pg-nama { white-space:normal; min-width:220px; max-width:360px; line-height:1.4; overflow:visible; text-overflow:clip; }

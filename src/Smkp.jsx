@@ -1,4 +1,5 @@
 import DokumenBukti from './DokumenBukti.jsx';
+import { ProgramRkab, ProgramTsp } from './SmkpProgram.jsx';
 import { useTabelPintar } from './TabelPintar.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -17,7 +18,7 @@ const pct = (v, d = 1) => `${fmt(v * 100, d)}%`;
 const fmtDate = iso => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-export default function Smkp({ data, loading, canWrite, canAudit, canDok, canDokTulis, isAdmin, onRefresh, onNotice }) {
+export default function Smkp({ data, loading, canWrite, canAudit, canDok, canDokTulis, bacaTsp, bacaRkab, tulisTsp, tulisRkab, isAdmin, onRefresh, onNotice }) {
   const [yearSel, setYearSel] = useState(null);
   const [tab, setTab] = useState('ringkasan');
   const [busy, setBusy] = useState(false);
@@ -159,25 +160,34 @@ export default function Smkp({ data, loading, canWrite, canAudit, canDok, canDok
   const setStatus = (row, status) => saveRow(row, { Status: status });
 
   const empty = !S.year;
-  const tabs = [...(canAudit ? [TABS[0], ['input', 'Input audit'], ...TABS.slice(1)] : TABS), ...(canDok ? [['dokumen', 'Dokumen bukti']] : [])];
+  const tabAudit = empty ? [['ringkasan', 'Audit']] : (canAudit ? [TABS[0], ['input', 'Input audit'], ...TABS.slice(1)] : TABS);
+  const tabs = [...tabAudit, ...(bacaTsp ? [['tsp', 'Program kerja (TSP)']] : []), ...(bacaRkab ? [['rkab', 'Anggaran (RKAB)']] : []), ...(canDok ? [['dokumen', 'Dokumen bukti']] : [])];
+  // Tab yang tidak lagi boleh dibuka (izin berubah) kembali ke Ringkasan.
+  useEffect(() => { if (!tabs.some(([k]) => k === tab)) setTab('ringkasan'); });
+  const diAudit = !['tsp', 'rkab', 'dokumen'].includes(tab);
 
   return (
     <div className="page-content dash smkp">
       <div className="dash-top">
         <div>
           <h1>SMKP Minerba</h1>
-          <p className="subtle">Hasil audit Sistem Manajemen Keselamatan Pertambangan{S.year ? ` tahun ${S.year}` : ''}, temuan, dan tindak lanjutnya.</p>
+          <p className="subtle">{tab === 'tsp' ? 'Tujuan Sasaran Program (TSP): rencana dan aktual kegiatan K3 per bulan.' : tab === 'rkab' ? 'RKAB keselamatan pertambangan: rencana dan realisasi kegiatan serta biaya per bulan.' : `Hasil audit Sistem Manajemen Keselamatan Pertambangan${S.year ? ` tahun ${S.year}` : ''}, temuan, dan tindak lanjutnya.`}</p>
         </div>
         <div className="dash-filters">
-          {S.years.length > 0 && <label>Tahun audit<select value={S.year} onChange={e => setYearSel(Number(e.target.value))}>{S.years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>}
-          {isAdmin && <button type="button" className="btn light" disabled={busy} onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} /> {busy ? 'Mengimpor...' : 'Impor formulir audit'}</button>}
+          {diAudit && S.years.length > 0 && <label>Tahun audit<select value={S.year} onChange={e => setYearSel(Number(e.target.value))}>{S.years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>}
+          {diAudit && isAdmin && <button type="button" className="btn light" disabled={busy} onClick={() => fileRef.current?.click()}><Icon name="upload" size={15} /> {busy ? 'Mengimpor...' : 'Impor formulir audit'}</button>}
           <button type="button" className="btn light" onClick={onRefresh}><Icon name="refresh" size={15} /> Perbarui</button>
           <input ref={fileRef} className="sm-hidden" type="file" accept=".xlsx,.xls" onChange={onFile} />
         </div>
       </div>
 
-      {empty && canDok && <DokumenBukti data={data} canWrite={canDokTulis} onRefresh={onRefresh} onNotice={onNotice} />}
-      {empty ? (
+      <div className="seg-tabs" role="group" aria-label="Tampilan SMKP" style={{ justifySelf: 'start' }}>
+        {tabs.map(([k, l]) => <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {tab === 'tsp' && bacaTsp && <ProgramTsp data={data} loading={loading} canWrite={tulisTsp} isAdmin={isAdmin} onRefresh={onRefresh} onNotice={onNotice} />}
+      {tab === 'rkab' && bacaRkab && <ProgramRkab data={data} loading={loading} canWrite={tulisRkab} isAdmin={isAdmin} onRefresh={onRefresh} onNotice={onNotice} />}
+      {tab === 'dokumen' && canDok && <DokumenBukti data={data} canWrite={canDokTulis} onRefresh={onRefresh} onNotice={onNotice} />}
+      {diAudit && (empty ? (
         <section className="panel tr-panel">
           {loading ? <div className="loading-state"><div className="spinner" />Memuat data...</div> : (
             <div className="empty-state"><div className="empty-chart-mark"><Icon name="audit" size={24} /></div>
@@ -187,17 +197,13 @@ export default function Smkp({ data, loading, canWrite, canAudit, canDok, canDok
         </section>
       ) : (
         <>
-          <div className="seg-tabs" role="group" aria-label="Tampilan SMKP" style={{ justifySelf: 'start' }}>
-            {tabs.map(([k, l]) => <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
-          </div>
           {tab === 'ringkasan' && <Ringkasan S={S} now={now} go={() => setTab('tindak')} />}
           {tab === 'input' && canAudit && <InputAudit S={S} busy={busy} onItem={saveItem} onMeta={saveMeta} onStart={startYear} onMakeTL={makeTL} />}
           {tab === 'tren' && <Tren trend={trend} />}
           {tab === 'tindak' && <Tindak S={S} now={now} canWrite={canWrite} setStatus={setStatus} saveRow={saveRow} />}
           {tab === 'penilaian' && <Penilaian S={S} />}
-          {tab === 'dokumen' && canDok && <DokumenBukti data={data} canWrite={canDokTulis} onRefresh={onRefresh} onNotice={onNotice} />}
         </>
-      )}
+      ))}
     </div>
   );
 }
