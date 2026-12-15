@@ -58,6 +58,14 @@ describe('parseTsp', () => {
     expect(c).toMatchObject({ Bagian: 'B. Kesehatan Kerja Pertambangan', Program: 'MCU', 'Plan 6': 1, 'Aktual 6': 1, 'Plan 1': '', PIC: 'SHE' });
   });
 
+  it('aktivitas yang hanya ada di sheet rencana tetap masuk, setelah program yang sama', () => {
+    const r2 = [...rencana];
+    r2.splice(7, 0, ['', '', '1.4', 'Safety Simulator', 'Per bulan', 'SHE', 12, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    const t = parseTsp(XLSX, buku({ 'TSP 2026': r2, 'EVALUASI TSP 2026': evaluasi }));
+    expect(t.baris.map(x => x.Aktivitas)).toEqual(['Observasi', 'Inspeksi High Risk', 'Safety Simulator', 'MCU berkala']);
+    expect(t.baris[2]).toMatchObject({ Bagian: 'A. Keselamatan Kerja Pertambangan', Program: 'Inspeksi', PIC: 'SHE', 'Plan 1': 1, 'Aktual 1': '' });
+  });
+
   it('bisa membaca file yang hanya berisi sheet rencana', () => {
     const t = parseTsp(XLSX, buku({ 'TSP 2026': rencana }));
     expect(t.adaAktual).toBe(false);

@@ -117,6 +117,17 @@ export function parseTsp(XLSX, wb) {
       if (!r.PIC) r.PIC = p.PIC;
       if (!r.Frekuensi) r.Frekuensi = p.Frekuensi;
     });
+    // Aktivitas yang hanya ada di sheet rencana (belum dimasukkan ke evaluasi) tetap ikut: rencananya dari
+    // sheet rencana, aktualnya diisi di aplikasi. Disisipkan setelah aktivitas terakhir di program/bagian yang sama.
+    const ada = new Set(dasar.map(kunciTsp));
+    rencana.s.baris.filter(r => !ada.has(kunciTsp(r))).forEach(r => {
+      const baru = { ...r };
+      BLN.forEach(bl => { baru[`Aktual ${bl}`] = ''; });
+      const sama = (x, prog) => kunci(x.Bagian) === kunci(r.Bagian) && (!prog || kunci(x.Program) === kunci(r.Program));
+      let i = dasar.findLastIndex(x => sama(x, true));
+      if (i < 0) i = dasar.findLastIndex(x => sama(x, false));
+      if (i < 0) dasar.push(baru); else dasar.splice(i + 1, 0, baru);
+    });
   }
   return { tahun: (evaluasi || rencana).s.tahun || rencana?.s.tahun || null, baris: dasar, adaAktual: !!evaluasi };
 }
