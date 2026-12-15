@@ -322,23 +322,25 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
             </table>
           ) : (
             <table className="ttable">
-              <thead><tr><th>Aktivitas</th><th className="num">Rencana {BULAN[bulan - 1]}</th><th className="num">Aktual {BULAN[bulan - 1]}</th><th>Capaian s.d.</th><th className="num">Rencana s.d.</th><th className="num">Aktual s.d.</th><th className="num">Target</th><th>Frekuensi</th><th>PIC</th></tr></thead>
+              <thead><tr><th>Aktivitas</th><th>Frekuensi</th><th>PIC</th><th className="num">Target</th><th className="num">Plan {BULAN[bulan - 1]}</th><th className="num">Aktual {BULAN[bulan - 1]}</th><th>Ach {BULAN[bulan - 1]}</th><th className="num">Plan YTD</th><th className="num">Aktual YTD</th><th>Achievement YTD</th></tr></thead>
               <tbody>{grup.map(([nama, rs]) => (
                 <React.Fragment key={nama}>
-                  <tr className="sm-group"><td colSpan={9}>{nama}</td></tr>
-                  {rs.map(r => { const p = jml(r, tspPlan, sampai), a = jml(r, tspAktual, sampai); return (
+                  <tr className="sm-group"><td colSpan={10}>{nama}</td></tr>
+                  {rs.map(r => { const p = jml(r, tspPlan, bulan), a = jml(r, tspAktual, bulan); return (
                     <tr key={r.row_index}>
                       <td className="pg-nama"><span className="pg-kode">{r.Kode}</span> {r.Aktivitas}<span className="sm-ref">{r.No}. {r.Program}</span></td>
+                      <td>{r.Frekuensi || '—'}</td><td>{r.PIC || '—'}</td>
+                      <td className="num">{isAdmin && ubahPlan
+                        ? <SelAngka value={r.Target} label={`Target setahun ${r.Aktivitas}`} onSave={v => P.simpanSel(r, 'Target', v)} />
+                        : (r.Target === '' || r.Target === undefined ? '—' : fmt(Number(r.Target), 0))}</td>
                       <td className="num">{isAdmin && ubahPlan
                         ? <SelAngka value={r[`Plan ${bulan}`]} label={`Rencana ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Plan ${bulan}`, v)} />
                         : (r[`Plan ${bulan}`] === '' || r[`Plan ${bulan}`] === undefined ? '—' : fmt(tspPlan(r, bulan), 0))}</td>
                       <td className="num">{canWrite
                         ? <SelAngka value={r[`Aktual ${bulan}`]} label={`Aktual ${BULAN_PANJANG[bulan - 1]} ${r.Aktivitas}`} onSave={v => P.simpanSel(r, `Aktual ${bulan}`, v)} />
                         : (r[`Aktual ${bulan}`] === '' || r[`Aktual ${bulan}`] === undefined ? '—' : fmt(tspAktual(r, bulan), 0))}</td>
-                      <td><Bar v={rasio(a, p)} /></td><td className="num">{fmt(p, 0)}</td><td className="num">{fmt(a, 0)}</td>
-                      <td className="num">{isAdmin && ubahPlan
-                        ? <SelAngka value={r.Target} label={`Target setahun ${r.Aktivitas}`} onSave={v => P.simpanSel(r, 'Target', v)} />
-                        : (r.Target === '' || r.Target === undefined ? '—' : fmt(Number(r.Target), 0))}</td><td>{r.Frekuensi || '—'}</td><td>{r.PIC || '—'}</td>
+                      <td><Bar v={rasio(tspAktual(r, bulan), tspPlan(r, bulan))} /></td>
+                      <td className="num">{fmt(p, 0)}</td><td className="num">{fmt(a, 0)}</td><td><Bar v={rasio(a, p)} /></td>
                     </tr>
                   ); })}
                 </React.Fragment>
@@ -347,7 +349,9 @@ export function ProgramTsp({ data, loading, canWrite, isAdmin, onRefresh, onNoti
           )}
           {!tampil.length && <div className="no-results">Tidak ada aktivitas yang cocok dengan filter ini.</div>}
         </div>
-        <p className="sm-sub" style={{ marginTop: 10 }}>"s.d." = dijumlah dari Januari sampai {sampai ? BULAN_PANJANG[sampai - 1] : '—'} {P.tahun}, yaitu bulan terakhir yang sudah diisi aktualnya. Capaian dihitung dari jumlah kegiatan, bukan rata-rata persentase.</p>
+        <p className="sm-sub" style={{ marginTop: 10 }}>{matriks
+          ? <>Angka di tiap bulan = Aktual/Plan. Warna dihitung sampai {sampai ? BULAN_PANJANG[sampai - 1] : '—'} {P.tahun}, bulan terakhir yang sudah diisi aktualnya.</>
+          : <>YTD = dijumlah dari Januari sampai {BULAN_PANJANG[bulan - 1]} {P.tahun} (bulan yang dipilih). Ach = Aktual ÷ Plan. Kartu ringkasan di atas dihitung sampai {sampai ? BULAN_PANJANG[sampai - 1] : '—'}, bulan terakhir yang sudah diisi aktualnya.</>}</p>
       </section>
     </>
   );
