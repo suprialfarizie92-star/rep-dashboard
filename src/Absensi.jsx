@@ -327,7 +327,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh, tabAwal })
         {tab !== 'myrep' && <div className="ab-legend">{KODE.filter(k => k !== 'P3' || jml('P3')).map(k => <span key={k}><i style={{ background: WARNA[k] }} />{k} {KETERANGAN[k]}</span>)}</div>}
 
         {tab === 'myrep' ? (
-          <MyRepMobile canWrite={canWrite} />
+          <MyRepMobile canWrite={canWrite} orang={orang} periode={periode} onRefresh={onRefresh} />
         ) : loading && !data.length ? (
           <div className="loading-state"><div className="spinner" />Memuat data...</div>
         ) : !periode && !ytd ? (

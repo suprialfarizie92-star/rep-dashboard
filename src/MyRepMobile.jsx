@@ -1,11 +1,110 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
+import { saveMany } from './LaporanShe.jsx';
+import { MOD_ABSENSI } from './absensi.js';
+
+const WITA_TZ = 'Asia/Makassar';
+
+const getWitaParts = iso => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: WITA_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    weekday: 'short'
+  });
+  const parts = {};
+  fmt.formatToParts(d).forEach(p => {
+    parts[p.type] = p.value;
+  });
+  const hour = Number(parts.hour === '24' ? '0' : parts.hour);
+  const minute = Number(parts.minute || 0);
+  const tanggal = `${parts.year}-${parts.month}-${parts.day}`;
+  const periode = `${parts.year}-${parts.month}`;
+  const hari = Number(parts.day);
+  return { tanggal, periode, hari, hour, minute, weekday: parts.weekday, date: d };
+};
+
+/**
+ * Klasifikasi jam shift PT. REP (WITA) -> kode matriks ATR ('W' atau 'M'):
+ * - Operator (3 shift): 07-15 (W), 15-23 (W), 23-07 (M); khusus Jumat: 07-19 (W), 19-07 (M)
+ * - Staff office & admin: 07-18 (W)
+ * - GL & non-shift: 06-18 (W), 18-06 (M)
+ * - Selain operator: 07-18 (W), 19-07 (M)
+ */
+export function tentukanShiftDanKode(jabatan, iso) {
+  const p = getWitaParts(iso);
+  if (!p) return { kode: 'W', shift: '—', periode: '', hari: 0, tanggal: '' };
+  const j = String(jabatan || '').toLowerCase();
+  const h = p.hour + p.minute / 60;
+  const isJumat = p.weekday === 'Fri';
+
+  const isOperator = j.includes('operator');
+  const isGlOrNonShift = /\bgl\b/.test(j) || j.includes('group leader') || j.includes('nonshift') || j.includes('non-shift') || j.includes('non shift');
+  const isStaffOffice = ['staff', 'office', 'admin', 'adm ', 'planner', 'hr ', 'she ', 'logistic', 'logistik'].some(k => j.includes(k)) || j === 'hr' || j === 'she' || j === 'adm';
+
+  let kode = 'W';
+  let shift = 'Siang';
+
+  if (isOperator) {
+    if (isJumat) {
+      if (h >= 5 && h < 17) {
+        kode = 'W';
+        shift = 'Op Jumat S1 (07–19)';
+      } else {
+        kode = 'M';
+        shift = 'Op Jumat S2 (19–07)';
+      }
+    } else {
+      if (h >= 5 && h < 13) {
+        kode = 'W';
+        shift = 'Op S1 (07–15)';
+      } else if (h >= 13 && h < 21) {
+        kode = 'W';
+        shift = 'Op S2 (15–23)';
+      } else {
+        kode = 'M';
+        shift = 'Op S3 (23–07)';
+      }
+    }
+  } else if (isStaffOffice) {
+    kode = 'W';
+    shift = 'Staff/Admin (07–18)';
+  } else if (isGlOrNonShift) {
+    if (h >= 4 && h < 16) {
+      kode = 'W';
+      shift = 'GL/Non-Shift (06–18)';
+    } else {
+      kode = 'M';
+      shift = 'GL/Non-Shift (18–06)';
+    }
+  } else {
+    if (h >= 5 && h < 17) {
+      kode = 'W';
+      shift = 'Non-Op Siang (07–18)';
+    } else {
+      kode = 'M';
+      shift = 'Non-Op Malam (19–07)';
+    }
+  }
+
+  return { kode, shift, periode: p.periode, hari: p.hari, tanggal: p.tanggal };
+}
+
+const normNama = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const fmtWaktu = iso => {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso);
   return d.toLocaleString('id-ID', {
+    timeZone: WITA_TZ,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -14,19 +113,14 @@ const fmtWaktu = iso => {
   });
 };
 
-const fmtTanggal = iso => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toISOString().slice(0, 10);
-};
-
 const BADGE_STYLE = {
   approved: { background: '#dcfce7', color: '#166534' },
   pending: { background: '#fef3c7', color: '#92400e' },
   revoked: { background: '#fee2e2', color: '#991b1b' },
   clock_in: { background: '#dbeafe', color: '#1e40af' },
   clock_out: { background: '#f3e8ff', color: '#6b21a8' },
+  w: { background: '#e0f2fe', color: '#0369a1' },
+  m: { background: '#ede9fe', color: '#5b21b6' },
   closed: { background: '#dcfce7', color: '#166534' },
   open: { background: '#fee2e2', color: '#991b1b' },
   progress: { background: '#fef3c7', color: '#92400e' }
@@ -41,9 +135,10 @@ function Badge({ text, tone }) {
   );
 }
 
-export default function MyRepMobile({ canWrite }) {
+export default function MyRepMobile({ canWrite, orang = [], periode = '', onRefresh }) {
   const [sub, setSub] = useState('absensi'); // absensi | devices | ftw | p2h_sap
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [err, setErr] = useState('');
   const [pesan, setPesan] = useState('');
   const [cari, setCari] = useState('');
@@ -62,7 +157,7 @@ export default function MyRepMobile({ canWrite }) {
     try {
       const [eRes, aRes, dRes, fRes, pRes, sRes] = await Promise.all([
         supabase.from('employees').select('id, employee_no, full_name, department, role'),
-        supabase.from('attendance_events').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('attendance_events').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('devices').select('*').order('created_at', { ascending: false }),
         supabase.from('ftw_submissions').select('*').order('submitted_at', { ascending: false }).limit(100),
         supabase.from('p2h_reports').select('*').order('created_at', { ascending: false }).limit(100),
@@ -95,13 +190,37 @@ export default function MyRepMobile({ canWrite }) {
 
   const namaEmp = useCallback(id => {
     const e = empMap.get(id);
-    if (!e) return { nama: id ? String(id).slice(0, 8) : '—', nik: '—', dept: '—' };
+    if (!e) return { nama: id ? String(id).slice(0, 8) : '—', nik: '—', dept: '—', role: '' };
     return {
       nama: e.full_name || '—',
       nik: e.employee_no || '—',
-      dept: e.department || '—'
+      dept: e.department || '—',
+      role: e.role || ''
     };
   }, [empMap]);
+
+  // Peta karyawan matriks Absensi Harian untuk lookup cepat jabatan & baris
+  const matriksLookup = useMemo(() => {
+    const byNik = new Map();
+    const byNama = new Map();
+    (orang || []).forEach(o => {
+      if (o.amodi) byNik.set(String(o.amodi).trim().toLowerCase(), o);
+      if (o.nama) byNama.set(normNama(o.nama), o);
+    });
+    return { byNik, byNama };
+  }, [orang]);
+
+  const cariDiMatriks = useCallback(emp => {
+    if (emp.nik && emp.nik !== '—') {
+      const m = matriksLookup.byNik.get(String(emp.nik).trim().toLowerCase());
+      if (m) return m;
+    }
+    if (emp.nama && emp.nama !== '—') {
+      const m = matriksLookup.byNama.get(normNama(emp.nama));
+      if (m) return m;
+    }
+    return null;
+  }, [matriksLookup]);
 
   const q = cari.trim().toLowerCase();
 
@@ -135,6 +254,74 @@ export default function MyRepMobile({ canWrite }) {
     });
   }, [ftw, q, namaEmp]);
 
+  const sinkronKeMatriks = async () => {
+    if (!periode || !orang.length) {
+      setErr('Pilih atau buat periode bulan di menu Absensi Harian terlebih dahulu.');
+      return;
+    }
+    setSyncing(true);
+    setErr('');
+    setPesan('');
+    try {
+      const perBaris = new Map(); // row_index -> { row_index, data }
+      let diisi = 0;
+      let sudahTerisi = 0;
+      const belumCocok = new Set();
+
+      // Proses dari yang paling lama ke terbaru agar jam masuk pertama jadi patokan shift
+      const urut = [...absensi].sort(
+        (a, b) => new Date(a.recorded_at || a.created_at) - new Date(b.recorded_at || b.created_at)
+      );
+
+      urut.forEach(r => {
+        const jenis = String(r.event_type || r.type || r.kind || '').toLowerCase();
+        // Lewati absen pulang jika ada penanda clock_out / out / pulang
+        if (jenis.includes('out') || jenis.includes('pulang')) return;
+
+        const iso = r.recorded_at || r.created_at;
+        const p = getWitaParts(iso);
+        if (!p || p.periode !== periode) return;
+
+        const emp = namaEmp(r.employee_id);
+        const o = cariDiMatriks(emp);
+        if (!o) {
+          belumCocok.add(emp.nama);
+          return;
+        }
+
+        const keyHari = String(p.hari);
+        const draft = perBaris.get(o.id)?.data || { ...o.d };
+        if (draft[keyHari] && String(draft[keyHari]).trim() !== '') {
+          sudahTerisi += 1;
+          return;
+        }
+
+        const { kode } = tentukanShiftDanKode(o.jabatan || emp.dept, iso);
+        draft[keyHari] = kode;
+        perBaris.set(o.id, { row_index: o.id, data: draft });
+        diisi += 1;
+      });
+
+      const updates = [...perBaris.values()];
+      if (!updates.length) {
+        const noteCocok = belumCocok.size ? ` (${belumCocok.size} nama belum cocok di matriks).` : '';
+        setPesan(`Tidak ada absen baru untuk disinkronkan ke ${periode}. ${sudahTerisi} sel sudah terisi sebelumnya${noteCocok}`);
+        return;
+      }
+
+      await saveMany(MOD_ABSENSI, updates);
+      if (onRefresh) await onRefresh();
+      const noteCocok = belumCocok.size
+        ? ` • ${belumCocok.size} nama belum cocok: ${[...belumCocok].slice(0, 5).join(', ')}${belumCocok.size > 5 ? '...' : ''}`
+        : '';
+      setPesan(`Sinkron selesai ke ${periode}: ${diisi} sel kosong diisi otomatis (W/M), ${sudahTerisi} sel manual tidak ditimpa${noteCocok}.`);
+    } catch (e) {
+      setErr(`Gagal sinkron ke matriks: ${e.message || e}`);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const ubahStatusDevice = async (row, statusBaru) => {
     setBusyId(row.id);
     setPesan('');
@@ -152,15 +339,16 @@ export default function MyRepMobile({ canWrite }) {
   };
 
   const unduhCsvAbsensi = () => {
-    const header = ['Tanggal', 'Waktu', 'NIK', 'Nama', 'Departemen', 'Jenis', 'Status', 'Latitude', 'Longitude', 'Akurasi_m'];
+    const header = ['Tanggal', 'Waktu_WITA', 'NIK', 'Nama', 'Jabatan', 'Departemen', 'Jenis', 'Shift_Otomatis', 'Kode_ATR', 'Latitude', 'Longitude', 'Akurasi_m'];
     const lines = [header.join(';')];
     absFiltered.forEach(r => {
       const emp = namaEmp(r.employee_id);
-      const tgl = fmtTanggal(r.recorded_at || r.created_at);
-      const wkt = fmtWaktu(r.recorded_at || r.created_at);
+      const o = cariDiMatriks(emp);
+      const jabatan = o?.jabatan || emp.dept || '';
+      const iso = r.recorded_at || r.created_at;
+      const sh = tentukanShiftDanKode(jabatan, iso);
       const jenis = r.event_type || r.type || r.kind || '';
-      const status = r.status || (r.in_geofence === false ? 'di_luar_area' : 'valid');
-      const cols = [tgl, wkt, emp.nik, emp.nama, emp.dept, jenis, status, r.lat ?? r.latitude ?? '', r.lng ?? r.longitude ?? '', r.accuracy_m ?? r.accuracy ?? ''];
+      const cols = [sh.tanggal, fmtWaktu(iso), emp.nik, emp.nama, jabatan, emp.dept, jenis, sh.shift, sh.kode, r.lat ?? r.latitude ?? '', r.lng ?? r.longitude ?? '', r.accuracy_m ?? r.accuracy ?? ''];
       lines.push(cols.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
     });
     const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
@@ -207,6 +395,11 @@ export default function MyRepMobile({ canWrite }) {
             Unduh CSV
           </button>
         )}
+        {sub === 'absensi' && canWrite && periode && (
+          <button type="button" className="btn primary" onClick={sinkronKeMatriks} disabled={syncing || !absensi.length}>
+            {syncing ? 'Menyinkronkan...' : `Sinkron ke Matriks ${periode}`}
+          </button>
+        )}
       </div>
 
       {err && (
@@ -227,35 +420,40 @@ export default function MyRepMobile({ canWrite }) {
           <table className="ttable">
             <thead>
               <tr>
-                <th>Waktu</th>
+                <th>Waktu (WITA)</th>
                 <th>NIK</th>
                 <th>Nama</th>
-                <th>Departemen</th>
+                <th>Jabatan</th>
                 <th>Jenis</th>
+                <th>Shift Otomatis</th>
+                <th>Kode</th>
                 <th>Koordinat GPS</th>
-                <th>Akurasi</th>
               </tr>
             </thead>
             <tbody>
               {absFiltered.map(r => {
                 const emp = namaEmp(r.employee_id);
+                const o = cariDiMatriks(emp);
+                const jabatan = o?.jabatan || emp.dept || '—';
+                const iso = r.recorded_at || r.created_at;
+                const sh = tentukanShiftDanKode(jabatan, iso);
                 const jenis = r.event_type || r.type || r.kind || 'absen';
                 const lat = r.lat ?? r.latitude;
                 const lng = r.lng ?? r.longitude;
-                const acc = r.accuracy_m ?? r.accuracy;
                 return (
                   <tr key={r.id}>
-                    <td>{fmtWaktu(r.recorded_at || r.created_at)}</td>
+                    <td>{fmtWaktu(iso)}</td>
                     <td>{emp.nik}</td>
                     <td><strong>{emp.nama}</strong></td>
-                    <td>{emp.dept}</td>
+                    <td>{jabatan}</td>
                     <td><Badge text={String(jenis).replace(/_/g, ' ')} tone={String(jenis).toLowerCase()} /></td>
+                    <td>{sh.shift}</td>
+                    <td><Badge text={sh.kode} tone={sh.kode} /></td>
                     <td>
                       {lat !== undefined && lng !== undefined && lat !== null && lng !== null
                         ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`
                         : '—'}
                     </td>
-                    <td>{acc !== undefined && acc !== null ? `${Math.round(Number(acc))} m` : '—'}</td>
                   </tr>
                 );
               })}
@@ -329,7 +527,7 @@ export default function MyRepMobile({ canWrite }) {
           <table className="ttable">
             <thead>
               <tr>
-                <th>Waktu</th>
+                <th>Waktu (WITA)</th>
                 <th>NIK</th>
                 <th>Nama</th>
                 <th>Status Fit</th>
@@ -364,7 +562,7 @@ export default function MyRepMobile({ canWrite }) {
               <table className="ttable">
                 <thead>
                   <tr>
-                    <th>Waktu</th>
+                    <th>Waktu (WITA)</th>
                     <th>Nama</th>
                     <th>Unit</th>
                     <th>Status</th>
@@ -394,7 +592,7 @@ export default function MyRepMobile({ canWrite }) {
               <table className="ttable">
                 <thead>
                   <tr>
-                    <th>Waktu</th>
+                    <th>Waktu (WITA)</th>
                     <th>Pelapor</th>
                     <th>Kategori / Lokasi</th>
                     <th>Status</th>
@@ -422,7 +620,7 @@ export default function MyRepMobile({ canWrite }) {
       )}
 
       <p className="subtle" style={{ marginTop: 10, marginBottom: 0 }}>
-        Data di atas dibaca langsung secara real-time dari tabel aplikasi <strong>My REP</strong> (<code>attendance_events</code>, <code>devices</code>, <code>ftw_submissions</code>, <code>p2h_reports</code>, <code>sap_reports</code>) tanpa mengubah data matriks Excel ATR.
+        Aturan shift otomatis (WITA): <strong>Operator</strong> 3 shift 07–15 / 15–23 (W) &amp; 23–07 (M), khusus Jumat 07–19 (W) &amp; 19–07 (M) • <strong>GL &amp; Non-shift</strong> 06–18 (W) / 18–06 (M) • <strong>Staff/Admin</strong> 07–18 (W) • <strong>Selain Operator</strong> 07–18 (W) / 19–07 (M). Sinkron hanya mengisi sel kosong dan tidak menimpa isian manual HR.
       </p>
     </div>
   );
