@@ -32,5 +32,6 @@ export const NAV = [
   { id: 'analisis', label: 'Analisis', icon: 'chart', modules: ['Analisis'], perms: ['Data_Karyawan'] },
   { id: 'laporan', label: 'SHE Reports', icon: 'report', modules: ['Laporan'], perms: ['Data_Karyawan'] },
   { id: 'spip', label: 'SPIP', icon: 'audit', modules: ['SPIP'], perms: ['Data_SPIP'] },
-  { id: 'smkp', label: 'SMKP', icon: 'audit', modules: ['SMKP_Elemen'], perms: ['SMKP_Elemen'] }
+  { id: 'smkp', label: 'SMKP', icon: 'audit', modules: ['SMKP_Elemen'], perms: ['SMKP_Elemen'] },
+  { id: 'myrep', label: 'My REP', icon: 'people', modules: ['MyREP'], perms: ['Data_Absensi'] }
 ];

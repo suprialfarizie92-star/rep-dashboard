@@ -9,6 +9,7 @@ export const GRUP_MENU = [
   { id: 'rekrut', judul: 'Rekrutmen & Pelatihan', warna: '#b8a9f0', ids: ['rekrutmen', 'pendaftaran', 'tes', 'training', 'manpower'] },
   { id: 'hadir', judul: 'Kehadiran', warna: '#86d9b6', ids: ['rooster', 'absensi'] },
   { id: 'ops', judul: 'Operasional & SHE', warna: '#f2b88a', ids: ['unit', 'spip', 'laporan', 'smkp'] },
+  { id: 'mobile', judul: 'Aplikasi HP', warna: '#60a5fa', ids: ['myrep'] },
   { id: 'analisis', judul: 'Analisis', warna: '#f0a9c8', ids: ['analisis'] },
 ];
 
