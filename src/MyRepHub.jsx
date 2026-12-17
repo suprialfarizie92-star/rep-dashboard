@@ -318,13 +318,25 @@ export default function MyRepHub({ canWrite }) {
         </button>
       </div>
 
-      <div className="dgrid ab-cards">
-        <div className="dcard" data-tone="gray"><b>{absensi.length}</b><span>Log Absensi HP</span></div>
-        <div className="dcard" data-tone={pendingDevices ? 'amber' : 'gray'}><b>{pendingDevices}</b><span>HP Menunggu Approve</span></div>
-        <div className="dcard" data-tone={fakeGpsCount ? 'red' : 'gray'}><b>{fakeGpsCount}</b><span>Deteksi Fake GPS</span></div>
-        <div className="dcard" data-tone="green"><b>{docs.filter(d => d.active).length}</b><span>Dokumen TTD Aktif</span></div>
-        <div className="dcard" data-tone="gray"><b>{ftw.length}</b><span>Laporan FTW</span></div>
-        <div className="dcard" data-tone="amber"><b>{sap.length}</b><span>Laporan SAP</span></div>
+      <div className="dgrid ab-cards" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+        <button type="button" className="dcard" data-tone="gray" style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('absensi'); setCari(''); }}>
+          <b>{absensi.length}</b><span>Log Absensi HP</span>
+        </button>
+        <button type="button" className="dcard" data-tone={pendingDevices ? 'amber' : 'gray'} style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('devices'); setCari(''); }}>
+          <b>{pendingDevices}</b><span>HP Menunggu Approve</span>
+        </button>
+        <button type="button" className="dcard" data-tone={fakeGpsCount ? 'red' : 'gray'} style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('absensi'); setCari('flagged'); }}>
+          <b>{fakeGpsCount}</b><span>Deteksi Fake GPS</span>
+        </button>
+        <button type="button" className="dcard" data-tone="green" style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('signing'); setCari(''); }}>
+          <b>{docs.filter(d => d.active).length}</b><span>Dokumen TTD Aktif</span>
+        </button>
+        <button type="button" className="dcard" data-tone="gray" style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('ftw'); setCari(''); }}>
+          <b>{ftw.length}</b><span>Laporan FTW</span>
+        </button>
+        <button type="button" className="dcard" data-tone="amber" style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('sap'); setCari(''); }}>
+          <b>{sap.length}</b><span>Laporan SAP</span>
+        </button>
       </div>
 
       <section className="panel tr-panel" style={{ padding: '12px 14px 16px' }}>
@@ -437,11 +449,11 @@ export default function MyRepHub({ canWrite }) {
               <form onSubmit={tambahDokumen} style={{ display: 'grid', gap: 8, padding: 14, borderRadius: 12, border: '1px solid var(--border, #e5e7eb)' }}>
                 <strong>Tambah Dokumen / Materi Tanda Tangan Baru</strong>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                  <input className="dash-search" placeholder="Kode unik (mis: PAKTA_INTEGRITAS_2026)" value={docCode} onChange={e => setDocCode(e.target.value)} />
-                  <input className="dash-search" placeholder="Judul Dokumen" value={docTitle} onChange={e => setDocTitle(e.target.value)} />
-                  <input className="dash-search" placeholder="Link PDF / Google Drive (opsional)" value={docUrl} onChange={e => setDocUrl(e.target.value)} />
+                  <input className="dash-search" style={{ width: '100%' }} placeholder="Kode unik (mis: PAKTA_INTEGRITAS_2026)" value={docCode} onChange={e => setDocCode(e.target.value)} />
+                  <input className="dash-search" style={{ width: '100%' }} placeholder="Judul Dokumen" value={docTitle} onChange={e => setDocTitle(e.target.value)} />
+                  <input className="dash-search" style={{ width: '100%' }} placeholder="Link PDF / Google Drive (opsional)" value={docUrl} onChange={e => setDocUrl(e.target.value)} />
                 </div>
-                <input className="dash-search" placeholder="Ringkasan / isi singkat dokumen (opsional)" value={docDesc} onChange={e => setDocDesc(e.target.value)} />
+                <input className="dash-search" style={{ width: '100%' }} placeholder="Ringkasan / isi singkat dokumen (opsional)" value={docDesc} onChange={e => setDocDesc(e.target.value)} />
                 <div>
                   <button type="submit" className="btn primary" disabled={busyId === 'add-doc'}>
                     {busyId === 'add-doc' ? 'Menyimpan...' : 'Tambah ke Aplikasi My REP'}
