@@ -318,13 +318,13 @@ export default function MyRepHub({ canWrite }) {
         </button>
       </div>
 
-      <div className="dcards">
-        <div className="dcard"><b>{absensi.length}</b><span>Log Absensi HP</span></div>
-        <div className="dcard" data-tone={pendingDevices ? 'amber' : undefined}><b>{pendingDevices}</b><span>HP Menunggu Approve</span></div>
-        <div className="dcard" data-tone={fakeGpsCount ? 'red' : undefined}><b>{fakeGpsCount}</b><span>Deteksi Fake GPS</span></div>
+      <div className="dgrid ab-cards">
+        <div className="dcard" data-tone="gray"><b>{absensi.length}</b><span>Log Absensi HP</span></div>
+        <div className="dcard" data-tone={pendingDevices ? 'amber' : 'gray'}><b>{pendingDevices}</b><span>HP Menunggu Approve</span></div>
+        <div className="dcard" data-tone={fakeGpsCount ? 'red' : 'gray'}><b>{fakeGpsCount}</b><span>Deteksi Fake GPS</span></div>
         <div className="dcard" data-tone="green"><b>{docs.filter(d => d.active).length}</b><span>Dokumen TTD Aktif</span></div>
-        <div className="dcard"><b>{ftw.length}</b><span>Laporan FTW</span></div>
-        <div className="dcard"><b>{sap.length}</b><span>Laporan SAP</span></div>
+        <div className="dcard" data-tone="gray"><b>{ftw.length}</b><span>Laporan FTW</span></div>
+        <div className="dcard" data-tone="amber"><b>{sap.length}</b><span>Laporan SAP</span></div>
       </div>
 
       <section className="panel tr-panel" style={{ padding: '12px 14px 16px' }}>
