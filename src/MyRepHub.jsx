@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
 import { tentukanShiftDanKode } from './MyRepMobile.jsx';
+import { saveMany } from './LaporanShe.jsx';
+import { MOD_ABSENSI } from './absensi.js';
 
 const WITA_TZ = 'Asia/Makassar';
 
@@ -72,12 +74,14 @@ const TABS = [
   ['employees', 'Karyawan App']
 ];
 
-export default function MyRepHub({ canWrite }) {
+export default function MyRepHub({ canWrite, data = [], onRefresh }) {
   const [tab, setTab] = useState('absensi');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [pesan, setPesan] = useState('');
   const [cari, setCari] = useState('');
+  const [filterTgl, setFilterTgl] = useState('semua'); // semua | hari | bulan
+  const [syncing, setSyncing] = useState(false);
   const [busyId, setBusyId] = useState(null);
 
   const [employees, setEmployees] = useState([]);
@@ -290,6 +294,110 @@ export default function MyRepHub({ canWrite }) {
     }
   };
 
+  const witaDateStr = iso => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', { timeZone: WITA_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  };
+  const hariIniWita = witaDateStr(new Date().toISOString());
+  const bulanIniWita = hariIniWita.slice(0, 7);
+
+  const lolosFilterTgl = iso => {
+    if (filterTgl === 'semua') return true;
+    const t = witaDateStr(iso);
+    if (filterTgl === 'hari') return t === hariIniWita;
+    if (filterTgl === 'bulan') return t.startsWith(bulanIniWita);
+    return true;
+  };
+
+  const sudahInHariIni = useMemo(() => {
+    const s = new Set();
+    absensi.forEach(r => {
+      if (String(r.kind || '').toLowerCase() === 'in' && witaDateStr(r.client_time || r.created_at) === hariIniWita) {
+        s.add(r.employee_id);
+      }
+    });
+    return s;
+  }, [absensi, hariIniWita]);
+
+  const sudahFtwHariIni = useMemo(() => {
+    const s = new Set();
+    ftw.forEach(r => {
+      if (witaDateStr(r.submitted_at || r.created_at) === hariIniWita) s.add(r.employee_id);
+    });
+    return s;
+  }, [ftw, hariIniWita]);
+
+  const belumInHariIni = useMemo(() => employees.filter(e => e.active !== false && !sudahInHariIni.has(e.id)), [employees, sudahInHariIni]);
+  const belumFtwHariIni = useMemo(() => employees.filter(e => e.active !== false && !sudahFtwHariIni.has(e.id)), [employees, sudahFtwHariIni]);
+
+  // Sinkron otomatis ke Matriks Absensi Harian (app_data module Data_Absensi)
+  const sinkronKeMatriks = async () => {
+    const targetPeriode = bulanIniWita;
+    const barisMatriks = (data || []).filter(x => x.module === MOD_ABSENSI && x.data?.Periode === targetPeriode);
+    if (!barisMatriks.length) {
+      setErr(`Periode ${targetPeriode} belum ada di menu Absensi & ATR. Buat periode dulu di sana.`);
+      return;
+    }
+    setSyncing(true);
+    setErr('');
+    setPesan('');
+    try {
+      const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const byNik = new Map();
+      const byNama = new Map();
+      barisMatriks.forEach(x => {
+        if (x.data?.AMODI) byNik.set(String(x.data.AMODI).trim().toLowerCase(), x);
+        if (x.data?.Nama) byNama.set(norm(x.data.Nama), x);
+      });
+
+      const perBaris = new Map();
+      let diisi = 0;
+      let sudahTerisi = 0;
+      const belumCocok = new Set();
+
+      const urut = [...absensi].sort((a, b) => new Date(a.client_time || a.created_at) - new Date(b.client_time || b.created_at));
+      urut.forEach(r => {
+        if (String(r.kind || '').toLowerCase() === 'out') return;
+        const iso = r.client_time || r.created_at;
+        const tgl = witaDateStr(iso);
+        if (!tgl.startsWith(targetPeriode)) return;
+
+        const e = getEmp(r.employee_id);
+        const matchRow = (e.nik !== '—' && byNik.get(String(e.nik).trim().toLowerCase())) || byNama.get(norm(e.nama));
+        if (!matchRow) {
+          belumCocok.add(e.nama);
+          return;
+        }
+        const keyHari = String(Number(tgl.slice(8, 10)));
+        const draft = perBaris.get(matchRow.row_index)?.data || { ...matchRow.data };
+        if (draft[keyHari] && String(draft[keyHari]).trim() !== '') {
+          sudahTerisi += 1;
+          return;
+        }
+        const { kode } = tentukanShiftDanKode(matchRow.data?.Jabatan || e.dept, iso);
+        draft[keyHari] = kode;
+        perBaris.set(matchRow.row_index, { row_index: matchRow.row_index, data: draft });
+        diisi += 1;
+      });
+
+      const updates = [...perBaris.values()];
+      if (!updates.length) {
+        setPesan(`Tidak ada absen baru untuk disinkronkan ke ${targetPeriode}. (${sudahTerisi} sel sudah terisi).`);
+        return;
+      }
+      await saveMany(MOD_ABSENSI, updates);
+      if (onRefresh) await onRefresh();
+      const note = belumCocok.size ? ` • ${belumCocok.size} nama belum cocok.` : '';
+      setPesan(`Sinkron selesai ke ${targetPeriode}: ${diisi} sel kosong diisi (W/M), ${sudahTerisi} sel manual tidak ditimpa${note}`);
+    } catch (e) {
+      setErr(`Gagal sinkron: ${e.message || e}`);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const pendingDevices = devices.filter(d => String(d.status).toLowerCase() === 'pending').length;
   const fakeGpsCount = absensi.filter(r => r.is_mocked === true).length;
 
@@ -364,7 +472,17 @@ export default function MyRepHub({ canWrite }) {
           <div className="loading-state"><div className="spinner" />Memuat data aplikasi My REP...</div>
         ) : tab === 'absensi' ? (
           <>
-            <div style={{ marginBottom: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+              <div className="seg-tabs" role="group" aria-label="Filter tanggal">
+                <button type="button" aria-pressed={filterTgl === 'semua'} onClick={() => setFilterTgl('semua')}>Semua</button>
+                <button type="button" aria-pressed={filterTgl === 'hari'} onClick={() => setFilterTgl('hari')}>Hari Ini</button>
+                <button type="button" aria-pressed={filterTgl === 'bulan'} onClick={() => setFilterTgl('bulan')}>Bulan Ini</button>
+              </div>
+              {canWrite && (
+                <button type="button" className="btn primary" disabled={syncing} onClick={sinkronKeMatriks}>
+                  {syncing ? 'Menyinkronkan...' : `Sinkron ke Matriks ${bulanIniWita}`}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn light"
@@ -388,7 +506,7 @@ export default function MyRepHub({ canWrite }) {
                 <tbody>
                   {absensi.filter(r => {
                     const e = getEmp(r.employee_id);
-                    return match([e.nama, e.nik, r.kind, areaMap.get(r.area_id), r.status]);
+                    return lolosFilterTgl(r.client_time || r.created_at) && match([e.nama, e.nik, r.kind, areaMap.get(r.area_id), r.status]);
                   }).map(r => {
                     const e = getEmp(r.employee_id);
                     const iso = r.client_time || r.created_at;
@@ -409,6 +527,12 @@ export default function MyRepHub({ canWrite }) {
                 </tbody>
               </table>
               {!absensi.length && <div className="no-results">Belum ada log absensi dari aplikasi My REP.</div>}
+            {belumInHariIni.length > 0 && (
+              <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fff7ed', border: '1px solid #fed7aa', fontSize: 12.5, color: '#9a3412' }}>
+                <strong>Belum Presence In hari ini ({belumInHariIni.length}):</strong>{' '}
+                {belumInHariIni.slice(0, 12).map(e => e.full_name).join(', ')}{belumInHariIni.length > 12 ? ` (+${belumInHariIni.length - 12} lainnya)` : ''}
+              </div>
+            )}
             </div>
           </>
         ) : tab === 'devices' ? (
@@ -572,6 +696,12 @@ export default function MyRepHub({ canWrite }) {
                 </tbody>
               </table>
               {!ftw.length && <div className="no-results">Belum ada data FTW.</div>}
+            {belumFtwHariIni.length > 0 && (
+              <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: '#fff7ed', border: '1px solid #fed7aa', fontSize: 12.5, color: '#9a3412' }}>
+                <strong>Belum isi FTW hari ini ({belumFtwHariIni.length}):</strong>{' '}
+                {belumFtwHariIni.slice(0, 12).map(e => e.full_name).join(', ')}{belumFtwHariIni.length > 12 ? ` (+${belumFtwHariIni.length - 12} lainnya)` : ''}
+              </div>
+            )}
             </div>
           </>
         ) : tab === 'p2h' ? (
