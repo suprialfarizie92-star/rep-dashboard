@@ -7,6 +7,7 @@ import { supabase } from './supabase.js';
 import { DEPT, val } from './utils.js';
 import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, periodeKey, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
 import AbsensiInput from './AbsensiInput.jsx';
+import MyRepMobile from './MyRepMobile.jsx';
 import { rencanaSinkronAtr } from './sinkronAtr.js';
 import './dashboard.css';
 
@@ -306,6 +307,7 @@ export default function Absensi({ data, loading, canWrite, onRefresh, tabAwal })
             <button type="button" aria-pressed={tab === 'matriks'} onClick={() => setTab('matriks')}>{ytd ? 'Rekap per orang' : 'Matriks harian'}</button>
             <button type="button" aria-pressed={tab === 'kpi'} onClick={() => setTab('kpi')}>KPI per grup</button>
             {canWrite && !ytd && periode && <button type="button" aria-pressed={tab === 'input'} onClick={() => setTab('input')}>Input harian</button>}
+            <button type="button" aria-pressed={tab === 'myrep'} onClick={() => setTab('myrep')}>Absensi HP (My REP)</button>
           </div>
           {!ytd && periodeList.length > 1 && <>
             <button type="button" className="btn light" onClick={() => geser(1)} disabled={periodeList.indexOf(periode) >= periodeList.length - 1}>‹</button>
@@ -322,9 +324,11 @@ export default function Absensi({ data, loading, canWrite, onRefresh, tabAwal })
           {canWrite && <button type="button" className="btn primary" disabled={sibuk} onClick={() => berkas.current && berkas.current.click()}><Icon name="upload" size={15} /> {sibuk ? 'Mengimpor...' : 'Impor Excel ATR'}</button>}
           <input ref={berkas} type="file" accept=".xlsx,.xlsm" hidden onChange={impor} />
         </div>
-        <div className="ab-legend">{KODE.filter(k => k !== 'P3' || jml('P3')).map(k => <span key={k}><i style={{ background: WARNA[k] }} />{k} {KETERANGAN[k]}</span>)}</div>
+        {tab !== 'myrep' && <div className="ab-legend">{KODE.filter(k => k !== 'P3' || jml('P3')).map(k => <span key={k}><i style={{ background: WARNA[k] }} />{k} {KETERANGAN[k]}</span>)}</div>}
 
-        {loading && !data.length ? (
+        {tab === 'myrep' ? (
+          <MyRepMobile canWrite={canWrite} />
+        ) : loading && !data.length ? (
           <div className="loading-state"><div className="spinner" />Memuat data...</div>
         ) : !periode && !ytd ? (
           <div className="no-results">Belum ada data absensi. {canWrite ? 'Klik "Impor Excel ATR" dan pilih file ATR REP bulanan.' : 'Minta admin atau HR mengimpor file ATR bulanan.'}</div>
