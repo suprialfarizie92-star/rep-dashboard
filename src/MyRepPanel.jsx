@@ -430,7 +430,7 @@ export function Ipeak({ k, materi, hasil, data, employees, muat }) {
             <ul>{h.slice(0, 100).map(x => <li key={x.id}>{fmtWaktu(x.created_at)} • {getEmp(x.employee_id).nama}: {x.score}% ({x.passed ? 'lulus' : 'belum lulus'})</li>)}</ul></> : 'Belum ada yang mengerjakan.'}
         </td></tr>}</React.Fragment>;
       })}</tbody>
-    </table>{!materi.length && <Kosong>Belum ada materi Refresh K3. Tambahkan video atau PDF beserta soalnya.</Kosong>}</div>
+    </table>{!materi.length && <Kosong>Belum ada materi Refresh K3LH. Tambahkan video atau PDF beserta soalnya.</Kosong>}</div>
   </>;
 }
 

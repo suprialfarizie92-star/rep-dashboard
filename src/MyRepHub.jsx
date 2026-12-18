@@ -61,7 +61,7 @@ function Badge({ text, tone }) {
 }
 
 // Urutan sama dengan daftar permintaan di muat().
-const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3', 'Hasil Refresh K3', 'Kode meeting'];
+const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3LH', 'Hasil Refresh K3LH', 'Kode meeting'];
 
 // RLS menolak ubah/hapus tanpa error (0 baris), jadi hasilnya harus diperiksa agar tidak terlihat berhasil.
 const pastikanTersimpan = ({ data, error }) => {
@@ -80,7 +80,7 @@ const TABS = [
   ['meeting', 'Meeting'],
   ['kesehatan', 'Kesehatan'],
   ['desk', 'Permintaan & Masukan'],
-  ['ipeak', 'Refresh K3'],
+  ['ipeak', 'Refresh K3LH'],
   ['laporan', 'Laporan Bulanan'],
   ['areas', 'Area Kerja'],
   ['employees', 'Karyawan App']
