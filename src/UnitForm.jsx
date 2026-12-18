@@ -11,10 +11,10 @@ export const UNIT_MODULES = ['Data_Unit', 'Data_LV & Bus'];
 const JENIS = {
   Data_Unit: {
     judul: 'Unit produksi',
-    info: 'Dump Truck, Excavator, Bulldozer',
+    info: 'Dump Truck, Excavator, Bulldozer, Crane Truck, Water Truck',
     fields: [
       { id: 'cn', label: 'CN unit', re: /^cn/i, def: 'CN Unit', req: 1 },
-      { id: 'eq', label: 'Equipment', re: /^(equipment|jenis|tipe|type)/i, def: 'Equipment', req: 1, list: 1, defaults: ['Dump Truck', 'Excavator', 'Bulldozer'] },
+      { id: 'eq', label: 'Equipment', re: /^(equipment|jenis|tipe|type)/i, def: 'Equipment', req: 1, list: 1, pilih: 1, defaults: ['Dump Truck', 'Excavator', 'Bulldozer', 'Crane Truck', 'Water Truck'] },
       { id: 'model', label: 'Model', re: /^model/i, def: 'Model', req: 1 },
       { id: 'thn', label: 'Tahun', re: /^(tahun|year)/i, def: 'Tahun', num: 1 },
       { id: 'remark', label: 'Remark', re: /^remark/i, def: 'Remark', list: 1 },
@@ -31,7 +31,7 @@ const JENIS = {
     info: 'LV dan Bus',
     fields: [
       { id: 'cn', label: 'CN kendaraan', re: /^cn/i, def: 'CN', req: 1 },
-      { id: 'jenis', label: 'Jenis', re: /^jenis/i, def: 'Jenis', req: 1, list: 1, defaults: ['LV', 'Bus'] },
+      { id: 'jenis', label: 'Jenis', re: /^jenis/i, def: 'Jenis', req: 1, list: 1, pilih: 1, defaults: ['LV', 'BUS'] },
       { id: 'nopol', label: 'No. polisi', re: /polisi|nopol|plat/i, def: 'No. Polisi' },
       { id: 'model', label: 'Model', re: /^model/i, def: 'Model', req: 1 },
       { id: 'thn', label: 'Tahun', re: /^(tahun|year)/i, def: 'Tahun', num: 1 },
@@ -186,7 +186,7 @@ export default function UnitForm({ row, module, data, toDate, onClose, onSaved }
 
         {mod && (
           <>
-            {!row && <p className="subtle" style={{ margin: '4px 0 10px' }}>Jenis: <strong>{cfg.judul}</strong>{' '}<button type="button" className="btn light" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => setMod('')}>Ganti jenis</button></p>}
+            {!row && <p className="subtle" style={{ margin: '4px 0 10px', padding: '0 27px' }}>Jenis: <strong>{cfg.judul}</strong>{' '}<button type="button" className="btn light" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => setMod('')}>Ganti jenis</button></p>}
             {Object.entries(opsi).map(([id, list]) => <datalist key={id} id={`uf-${id}`}>{list.map(v => <option key={v} value={v} />)}</datalist>)}
             <div className="modal-fields">
               {fields.map(f => {
@@ -197,7 +197,9 @@ export default function UnitForm({ row, module, data, toDate, onClose, onSaved }
                     <span>{f.label}{f.req ? ' *' : ''}</span>
                     {f.wide
                       ? <textarea rows="2" value={form[f.id] ?? ''} onChange={e => ubah(f, e.target.value)} />
-                      : <input type={f.date ? 'date' : 'text'} inputMode={f.num ? 'numeric' : undefined} maxLength={f.num ? 4 : undefined}
+                      : f.pilih
+                        ? <select value={form[f.id] ?? ''} onChange={e => ubah(f, e.target.value)}><option value="">- Pilih -</option>{(opsi[f.id] || []).map(v => <option key={v} value={v}>{v}</option>)}</select>
+                        : <input type={f.date ? 'date' : 'text'} inputMode={f.num ? 'numeric' : undefined} maxLength={f.num ? 4 : undefined}
                           value={form[f.id] ?? ''} list={f.list ? `uf-${f.id}` : undefined} autoComplete="off"
                           onChange={e => ubah(f, e.target.value)} />}
                     {f.id === 'cn' && !row && saran && form.cn !== saran && <small className="subtle">Nomor berikutnya: <button type="button" className="btn light" style={{ padding: '1px 8px', fontSize: 12 }} onClick={() => set('cn', saran)}>{saran}</button></small>}
@@ -207,6 +209,7 @@ export default function UnitForm({ row, module, data, toDate, onClose, onSaved }
                 );
               })}
             </div>
+            <p className="subtle" style={{ margin: 0, padding: '10px 27px 0' }}>Nomor unit otomatis muncul di P2H aplikasi HP sesuai jenisnya. Unit dengan keterangan OFF HIRE tidak ditampilkan.</p>
             {err && <div className="form-error">{err}</div>}
             <div className="modal-actions">
               <button type="button" className="btn light" disabled={busy} onClick={onClose}>Batal</button>

@@ -61,7 +61,7 @@ function Badge({ text, tone }) {
 }
 
 // Urutan sama dengan daftar permintaan di muat().
-const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi iPeak', 'Hasil iPeak', 'Kode meeting'];
+const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3', 'Hasil Refresh K3', 'Kode meeting'];
 
 // RLS menolak ubah/hapus tanpa error (0 baris), jadi hasilnya harus diperiksa agar tidak terlihat berhasil.
 const pastikanTersimpan = ({ data, error }) => {
@@ -73,14 +73,14 @@ const TABS = [
   ['peringatan', 'Peringatan'],
   ['absensi', 'Absensi'],
   ['devices', 'Perangkat HP'],
-  ['signing', 'Dokumen & TTD'],
+  ['signing', 'Sosialisasi & TTD'],
   ['ftw', 'FTW'],
   ['p2h', 'P2H'],
   ['sap', 'SAP / Hazard'],
   ['meeting', 'Meeting'],
   ['kesehatan', 'Kesehatan'],
   ['desk', 'Permintaan & Masukan'],
-  ['ipeak', 'iPeak'],
+  ['ipeak', 'Refresh K3'],
   ['laporan', 'Laporan Bulanan'],
   ['areas', 'Area Kerja'],
   ['employees', 'Karyawan App']
@@ -590,9 +590,9 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
           <div style={{ display: 'grid', gap: 16 }}>
             {canWrite && (
               <form onSubmit={tambahDokumen} style={{ display: 'grid', gap: 8, padding: 14, borderRadius: 12, border: '1px solid var(--border, #e5e7eb)' }}>
-                <strong>Tambah Dokumen / Materi Tanda Tangan Baru</strong>
+                <strong>Tambah Dokumen Sosialisasi Baru</strong>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
-                  <input className="dash-search" style={{ width: '100%' }} placeholder="Kode unik (mis: PAKTA_INTEGRITAS_2026)" value={docCode} onChange={e => setDocCode(e.target.value)} />
+                  <input className="dash-search" style={{ width: '100%' }} placeholder="Kode unik (mis: SOSIALISASI_SOP_01)" value={docCode} onChange={e => setDocCode(e.target.value)} />
                   <input className="dash-search" style={{ width: '100%' }} placeholder="Judul Dokumen" value={docTitle} onChange={e => setDocTitle(e.target.value)} />
                   <input className="dash-search" style={{ width: '100%' }} placeholder="Link PDF / Google Drive (opsional)" value={docUrl} onChange={e => setDocUrl(e.target.value)} />
                 </div>
@@ -628,7 +628,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
                   })}
                 </tbody>
               </table>
-              {!docs.length && <div className="no-results">Belum ada dokumen tanda tangan.</div>}
+              {!docs.length && <div className="no-results">Belum ada dokumen sosialisasi.</div>}
             </div>
 
             {signingStats.code && (
