@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jenisAbsen, absenPalsu, susunSinkron, awalBulanWita, periodeSebelum, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
+import { jenisAbsen, absenPalsu, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
 import { bolehMasukWeb, pesanGagalMasuk } from '../aksesWeb.js';
 
 const matriks = [
@@ -42,6 +42,17 @@ describe('absen My REP', () => {
     const kembar = [1, 2].map(row_index => ({ row_index, data: { Nama: 'Ahmad', Periode: '2026-12' } }));
     const h = susunSinkron({ absensi: [absen('a', '2026-12-07T00:00:00Z')], matriks: kembar, periode: '2026-12', cariKaryawan: () => ({ nama: 'Ahmad', nik: '—' }) });
     expect([h.diisi, h.belumCocok]).toEqual([0, ['Ahmad']]);
+  });
+  it('memakai jabatan Data Karyawan untuk shift, bukan tulisan di matriks', () => {
+    const jabatan = petaJabatan([{ module: 'Data_Karyawan', data: { Amodi: 'INRY1 ', Jabatan: 'Operator DT' } }, { module: 'Data_ATR', data: { Amodi: 'X', Jabatan: 'Y' } }]);
+    expect([...jabatan]).toEqual([['inry1', 'Operator DT']]);
+    const jalan = j => susunSinkron({
+      absensi: [absen('a', '2026-12-07T09:30:00Z')], // Senin 17.30 WITA
+      matriks: [{ row_index: 1, data: { Nama: 'Andi', AMODI: 'INRY1', Jabatan: 'Driver DT', Periode: '2026-12' } }],
+      periode: '2026-12', cariKaryawan: () => ({ nama: 'Andi', nik: 'INRY1', dept: 'Production', jabatan: j })
+    }).updates[0].data;
+    expect(jalan(jabatan.get('inry1'))).toMatchObject({ 7: 'W', Jabatan: 'Driver DT' });
+    expect(jalan('')[7]).toBe('M');
   });
   it('menghitung periode sebelumnya', () => {
     expect([periodeSebelum('2027-01'), periodeSebelum('2026-12')]).toEqual(['2026-12', '2026-11']);

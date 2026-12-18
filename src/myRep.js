@@ -131,6 +131,17 @@ export function waktuJanggal(r) {
 /** Periode 'YYYY-MM' sebelumnya. */
 export const periodeSebelum = p => { const [t, b] = p.split('-').map(Number); return b === 1 ? `${t - 1}-12` : `${t}-${String(b - 1).padStart(2, '0')}`; };
 
+/** Peta NIK/AMODI -> jabatan resmi dari Data Karyawan. */
+export function petaJabatan(data) {
+  const m = new Map();
+  (data || []).filter(x => x.module === 'Data_Karyawan').forEach(x => {
+    const amodi = String(x.data?.Amodi ?? x.data?.AMODI ?? '').trim().toLowerCase();
+    const jabatan = String(x.data?.Jabatan ?? '').trim();
+    if (amodi && jabatan) m.set(amodi, jabatan);
+  });
+  return m;
+}
+
 /** Susun isian W/M untuk sel matriks yang masih kosong. Sel yang sudah terisi tidak disentuh. */
 export function susunSinkron({ absensi, matriks, periode, cariKaryawan }) {
   const byNik = new Map();
@@ -156,7 +167,7 @@ export function susunSinkron({ absensi, matriks, periode, cariKaryawan }) {
     const hari = String(p.hari);
     const draf = perBaris.get(baris.row_index)?.data || { ...baris.data };
     if (String(draf[hari] ?? '').trim() !== '') { sudahTerisi += 1; return; }
-    draf[hari] = tentukanShiftDanKode(baris.data?.Jabatan || e.jabatan || e.dept, waktu(r)).kode;
+    draf[hari] = tentukanShiftDanKode(e.jabatan || baris.data?.Jabatan || e.dept, waktu(r)).kode;
     perBaris.set(baris.row_index, { row_index: baris.row_index, data: draf, versi: baris.updated_at });
     diisi += 1;
   });

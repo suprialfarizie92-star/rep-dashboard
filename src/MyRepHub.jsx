@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
-import { tentukanShiftDanKode, jenisAbsen, absenPalsu, susunSinkron, periodeSebelum, tanggalWita, awalBulanWita, ambilSemua } from './myRep.js';
+import { tentukanShiftDanKode, jenisAbsen, absenPalsu, susunSinkron, petaJabatan, periodeSebelum, tanggalWita, awalBulanWita, ambilSemua } from './myRep.js';
 import { MOD_ABSENSI } from './absensi.js';
 
 const WITA_TZ = 'Asia/Makassar';
@@ -82,7 +82,7 @@ const TABS = [
   ['employees', 'Karyawan App']
 ];
 
-export default function MyRepHub({ canWrite: bolehTulis, onRefresh }) {
+export default function MyRepHub({ canWrite: bolehTulis, data = [], onRefresh }) {
   const [tab, setTab] = useState('absensi');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -186,10 +186,14 @@ export default function MyRepHub({ canWrite: bolehTulis, onRefresh }) {
     return m;
   }, [areas]);
 
+  // Jabatan mengikuti Data Karyawan (acuan NIK/AMODI); isian di My REP hanya cadangan.
+  const jabatanResmi = useMemo(() => petaJabatan(data), [data]);
+  const jabatanEmp = e => jabatanResmi.get(String(e.employee_no || '').trim().toLowerCase()) || e.position || '';
+
   const getEmp = id => {
     const e = empMap.get(id);
     if (!e) return { nama: id ? String(id).slice(0, 8) : '—', nik: '—', dept: '—', jabatan: '' };
-    return { nama: e.full_name || '—', nik: e.employee_no || '—', dept: e.department || '—', jabatan: e.position || e.department || '' };
+    return { nama: e.full_name || '—', nik: e.employee_no || '—', dept: e.department || '—', jabatan: jabatanEmp(e) };
   };
 
   const q = cari.trim().toLowerCase();
@@ -479,12 +483,12 @@ export default function MyRepHub({ canWrite: bolehTulis, onRefresh }) {
                 className="btn light"
                 onClick={() => unduhCsv(
                   `absensi-myrep-${new Date().toISOString().slice(0, 10)}.csv`,
-                  ['Waktu_WITA', 'NIK', 'Nama', 'Departemen', 'Jenis', 'Lokasi', 'Shift', 'Kode', 'Fake_GPS', 'Status'],
+                  ['Waktu_WITA', 'NIK', 'Nama', 'Jabatan', 'Departemen', 'Jenis', 'Lokasi', 'Shift', 'Kode', 'Fake_GPS', 'Status'],
                   absensi.map(r => {
                     const e = getEmp(r.employee_id);
                     const iso = r.client_time || r.created_at;
-                    const sh = tentukanShiftDanKode(e.jabatan, iso);
-                    return [fmtWaktu(iso), e.nik, e.nama, e.dept, jenisAbsen(r).toUpperCase(), areaMap.get(r.area_id) || '', sh.shift, sh.kode, r.is_mocked ? 'YA' : 'TIDAK', r.status];
+                    const sh = tentukanShiftDanKode(e.jabatan || e.dept, iso);
+                    return [fmtWaktu(iso), e.nik, e.nama, e.jabatan, e.dept, jenisAbsen(r).toUpperCase(), areaMap.get(r.area_id) || '', sh.shift, sh.kode, r.is_mocked ? 'YA' : 'TIDAK', r.status];
                   })
                 )}
               >
@@ -501,7 +505,7 @@ export default function MyRepHub({ canWrite: bolehTulis, onRefresh }) {
                   }).map(r => {
                     const e = getEmp(r.employee_id);
                     const iso = r.client_time || r.created_at;
-                    const sh = tentukanShiftDanKode(e.jabatan, iso);
+                    const sh = tentukanShiftDanKode(e.jabatan || e.dept, iso);
                     return (
                       <tr key={r.id}>
                         <td>{fmtWaktu(iso)}</td>
@@ -819,12 +823,13 @@ export default function MyRepHub({ canWrite: bolehTulis, onRefresh }) {
         ) : (
           <div className="tr-scroll">
             <table className="ttable">
-              <thead><tr><th>NRP / NIK</th><th>Nama</th><th>Departemen</th><th>Role</th><th>Status</th></tr></thead>
+              <thead><tr><th>NRP / NIK</th><th>Nama</th><th>Jabatan</th><th>Departemen</th><th>Role</th><th>Status</th></tr></thead>
               <tbody>
-                {employees.filter(e => match([e.employee_no, e.full_name, e.department, e.role])).map(e => (
+                {employees.filter(e => match([e.employee_no, e.full_name, jabatanEmp(e), e.department, e.role])).map(e => (
                   <tr key={e.id}>
                     <td>{e.employee_no}</td>
                     <td><strong>{e.full_name}</strong></td>
+                    <td>{jabatanEmp(e) || '—'}</td>
                     <td>{e.department}</td>
                     <td>{e.role}</td>
                     <td><Badge text={e.active ? 'Aktif' : 'Nonaktif'} tone={e.active ? 'aktif' : 'nonaktif'} /></td>
