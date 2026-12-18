@@ -1,4 +1,6 @@
 // Logika murni My REP (aplikasi HP): aturan shift, pembacaan absen, dan penyusunan sinkron ke matriks absensi.
+import { tahunBaris } from './tnaTahun.js';
+
 const WITA_TZ = 'Asia/Makassar';
 
 const getWitaParts = iso => {
@@ -102,7 +104,15 @@ export function jenisAbsen(r) {
 }
 
 /** Absen yang tidak boleh dihitung hadir: lokasi palsu atau ditolak/ditandai sistem. */
-export const absenPalsu = r => r?.is_mocked === true || ['flagged', 'rejected'].includes(String(r?.status || '').toLowerCase());
+export const absenPalsu = r => {
+  if (r?.review_status === 'DISETUJUI') return false; // keputusan pengawas menang atas penilaian otomatis
+  if (r?.review_status === 'DITOLAK') return true;
+  return r?.is_mocked === true || ['flagged', 'rejected'].includes(String(r?.status || '').toLowerCase());
+};
+
+/** Waktu mundur 4 jam: hari kerja baru mulai jam 04.00 WITA, jadi masuk shift malam lewat tengah malam tetap ikut hari shiftnya. */
+const mundurShift = iso => { const t = new Date(iso).getTime(); return Number.isNaN(t) ? '' : new Date(t - 4 * 36e5).toISOString(); };
+export const hariKerja = iso => getWitaParts(mundurShift(iso))?.tanggal || '';
 
 /** Tanggal 'YYYY-MM-DD' menurut WITA. */
 export const tanggalWita = iso => getWitaParts(iso)?.tanggal || '';
@@ -157,7 +167,7 @@ export function susunSinkron({ absensi, matriks, periode, cariKaryawan }) {
   let diisi = 0, sudahTerisi = 0, palsu = 0, janggal = 0;
   [...absensi].sort((a, b) => new Date(waktu(a)) - new Date(waktu(b))).forEach(r => {
     if (jenisAbsen(r) === 'out') return;
-    const p = getWitaParts(waktu(r));
+    const p = getWitaParts(mundurShift(waktu(r)));
     if (!p || p.periode !== periode) return;
     if (absenPalsu(r)) { palsu += 1; return; }
     if (waktuJanggal(r)) { janggal += 1; return; }
@@ -173,3 +183,32 @@ export function susunSinkron({ absensi, matriks, periode, cariKaryawan }) {
   });
   return { updates: [...perBaris.values()], diisi, sudahTerisi, palsu, janggal, belumCocok: [...belumCocok] };
 }
+
+/** Urutan tampil hasil FTW: yang paling perlu perhatian di atas. */
+export const URUT_FTW = { 'TIDAK FIT': 0, PANTAU: 1, FIT: 2 };
+
+export const sapTerlambat = (r, hariIni) => String(r?.status || '').toUpperCase() !== 'CLOSED' && !!r?.due_date && String(r.due_date).slice(0, 10) < hariIni;
+
+const samaNama = s => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Isi tanggal lulus iPeak ke TNA_Realisasi pada baris karyawan di tahun kelulusannya. Tanggal yang sudah ada tidak disentuh. */
+export function susunTraining({ hasil, realisasi, training, cariKaryawan }) {
+  const lulus = new Map(); // karyawan -> tanggal lulus pertama
+  hasil.forEach(h => { const t = tanggalWita(h.created_at); if (!lulus.has(h.employee_id) || t < lulus.get(h.employee_id)) lulus.set(h.employee_id, t); });
+  const updates = [], belumCocok = [];
+  let sudahAda = 0;
+  lulus.forEach((tgl, id) => {
+    const e = cariKaryawan(id);
+    const baris = realisasi.find(x => tahunBaris(x) === Number(tgl.slice(0, 4)) && samaNama(x.data?.AMODI) === samaNama(e.nik));
+    if (!baris) { belumCocok.push(e.nama); return; }
+    const kolom = Object.keys(baris.data).find(k => samaNama(k) === samaNama(training)) || training;
+    const lama = String(baris.data[kolom] ?? '').trim();
+    if (lama && lama !== '-' && lama !== '0') { sudahAda += 1; return; }
+    updates.push({ row_index: baris.row_index, data: { ...baris.data, [kolom]: tgl }, versi: baris.updated_at });
+  });
+  return { updates, sudahAda, belumCocok };
+}
+
+/** Baris total dari laporan bulanan per departemen. */
+export const jumlahLaporan = baris => baris.reduce((t, b) => { Object.entries(b).forEach(([k, v]) => { if (k !== 'dept') t[k] = (t[k] || 0) + Number(v || 0); }); return t; }, { dept: 'TOTAL' });
+const persen = (a, b) => (Number(b) ? `${(Number(a) / Number(b) * 100).toFixed(1).replace('.', ',')}%` : '—');
+export const barisLaporan = b => ({ ...b, atr: persen(b.atr_hadir, b.atr_total), ftwPct: persen(b.hari_ftw, b.hari_hadir), p2hPct: persen(b.hari_p2h, b.hari_unit), pelaporPct: persen(b.pelapor_sap, b.karyawan), sapPct: persen(b.sap_selesai, b.sap) });

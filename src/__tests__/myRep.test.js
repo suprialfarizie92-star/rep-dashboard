@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jenisAbsen, absenPalsu, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
+import { jenisAbsen, absenPalsu, sapTerlambat, susunTraining, jumlahLaporan, barisLaporan, hariKerja, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
 import { bolehMasukWeb, pesanGagalMasuk } from '../aksesWeb.js';
 
 const matriks = [
@@ -38,6 +38,17 @@ describe('absen My REP', () => {
     expect(sinkron([absen('b', '2026-12-01T00:00:00Z', { created_at: '2026-12-18T00:00:00Z' })]).janggal).toBe(1);
     expect(sinkron([absen('b', '2026-12-16T00:00:00Z', { created_at: '2026-12-18T00:00:00Z' })]).diisi).toBe(1);
   });
+  it('memasukkan masuk kerja lewat tengah malam ke hari shiftnya', () => {
+    expect(hariKerja('2026-12-08T16:30:00Z')).toBe('2026-12-08'); // 9 Des 00.30 WITA
+    expect(hariKerja('2026-12-08T21:00:00Z')).toBe('2026-12-09'); // 9 Des 05.00 WITA
+    expect(sinkron([absen('b', '2026-12-08T16:30:00Z')]).updates[0].data).toMatchObject({ 8: 'M' });
+  });
+  it('mengikuti keputusan pengawas', () => {
+    expect(absenPalsu({ status: 'flagged', review_status: 'DISETUJUI' })).toBe(false);
+    expect(absenPalsu({ status: 'accepted', review_status: 'DITOLAK' })).toBe(true);
+    expect(absenPalsu({ status: 'flagged', review_status: 'PERLU' })).toBe(true);
+    expect(absenPalsu({ status: 'accepted', review_status: 'PERLU' })).toBe(false);
+  });
   it('tidak menebak bila nama kembar di matriks', () => {
     const kembar = [1, 2].map(row_index => ({ row_index, data: { Nama: 'Ahmad', Periode: '2026-12' } }));
     const h = susunSinkron({ absensi: [absen('a', '2026-12-07T00:00:00Z')], matriks: kembar, periode: '2026-12', cariKaryawan: () => ({ nama: 'Ahmad', nik: '—' }) });
@@ -57,9 +68,9 @@ describe('absen My REP', () => {
   it('menghitung periode sebelumnya', () => {
     expect([periodeSebelum('2027-01'), periodeSebelum('2026-12')]).toEqual(['2026-12', '2026-11']);
   });
-  it('memakai batas bulan WITA', () => {
-    expect(sinkron([absen('s', '2026-11-30T16:30:00Z')]).updates[0].data[1]).toBe('W');
-    expect(sinkron([absen('s', '2026-11-30T15:30:00Z')]).diisi).toBe(0);
+  it('memakai batas bulan WITA, hari mulai jam 04.00', () => {
+    expect(sinkron([absen('s', '2026-11-30T20:30:00Z')]).updates[0].data[1]).toBe('W');
+    expect(sinkron([absen('s', '2026-11-30T19:30:00Z')]).diisi).toBe(0);
     expect(awalBulanWita('2026-12')).toBe('2026-11-29T16:00:00.000Z');
     expect(tentukanShiftDanKode('Operator', '2026-12-18T10:00:00Z').kode).toBe('M');
   });
@@ -81,5 +92,25 @@ describe('akses website', () => {
   it('menerjemahkan penolakan login Google', () => {
     expect(pesanGagalMasuk('#error=access_denied&error_code=signup_disabled&error_description=Signups+not+allowed')).toMatch(/belum terdaftar/);
     expect(pesanGagalMasuk('#access_token=abc')).toBe('');
+  });
+});
+
+describe('pengembangan My REP', () => {
+  it('menandai SAP yang lewat tenggat', () => {
+    expect(sapTerlambat({ status: 'OPEN', due_date: '2026-12-18' }, '2026-12-19')).toBe(true);
+    expect(sapTerlambat({ status: 'OPEN', due_date: '2026-12-19' }, '2026-12-19')).toBe(false);
+    expect(sapTerlambat({ status: 'closed', due_date: '2026-12-01' }, '2026-12-19')).toBe(false);
+  });
+  it('mencatat kelulusan iPeak ke TNA tahun yang benar tanpa menimpa tanggal', () => {
+    const cari = id => ({ a: { nik: 'A1', nama: 'A' }, b: { nik: 'A2', nama: 'B' }, c: { nik: 'A3', nama: 'C' } })[id];
+    const realisasi = [{ row_index: 1, data: { AMODI: 'a1', 'LOTO ': '' } }, { row_index: 2, data: { AMODI: 'A2', 'LOTO ': '2026-01-01' } }, { row_index: 202700001, data: { AMODI: 'A1', Tahun: 2027, 'LOTO ': '' } }];
+    const h = susunTraining({ training: 'LOTO', cariKaryawan: cari, realisasi, hasil: [{ employee_id: 'a', created_at: '2026-12-10T00:00:00Z' }, { employee_id: 'a', created_at: '2026-12-05T00:00:00Z' }, { employee_id: 'b', created_at: '2026-12-05T00:00:00Z' }, { employee_id: 'c', created_at: '2026-12-05T00:00:00Z' }] });
+    expect(h.updates).toEqual([{ row_index: 1, data: { AMODI: 'a1', 'LOTO ': '2026-12-05' }, versi: undefined }]);
+    expect(h.sudahAda).toBe(1);
+    expect(h.belumCocok).toEqual(['C']);
+  });
+  it('menjumlah laporan bulanan', () => {
+    const t = jumlahLaporan([{ dept: 'A', hari_hadir: 3, hari_ftw: 3 }, { dept: 'B', hari_hadir: 1, hari_ftw: 0 }]);
+    expect(barisLaporan(t)).toMatchObject({ dept: 'TOTAL', hari_hadir: 4, ftwPct: '75,0%', p2hPct: '—' });
   });
 });
