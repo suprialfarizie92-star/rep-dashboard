@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
-import { tentukanShiftDanKode } from './MyRepMobile.jsx';
-import { saveMany } from './LaporanShe.jsx';
+import { tentukanShiftDanKode, jenisAbsen, absenPalsu, susunSinkron, periodeSebelum, tanggalWita, awalBulanWita, ambilSemua } from './myRep.js';
 import { MOD_ABSENSI } from './absensi.js';
 
 const WITA_TZ = 'Asia/Makassar';
@@ -60,6 +59,15 @@ function Badge({ text, tone }) {
   );
 }
 
+// Urutan sama dengan daftar permintaan di muat().
+const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses'];
+
+// RLS menolak ubah/hapus tanpa error (0 baris), jadi hasilnya harus diperiksa agar tidak terlihat berhasil.
+const pastikanTersimpan = ({ data, error }) => {
+  if (error) throw error;
+  if (!data?.length) throw new Error('Tidak tersimpan: akun Anda tidak punya akses admin My REP.');
+};
+
 const TABS = [
   ['absensi', 'Absensi'],
   ['devices', 'Perangkat HP'],
@@ -74,7 +82,7 @@ const TABS = [
   ['employees', 'Karyawan App']
 ];
 
-export default function MyRepHub({ canWrite, data = [], onRefresh }) {
+export default function MyRepHub({ canWrite: bolehTulis, onRefresh }) {
   const [tab, setTab] = useState('absensi');
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
@@ -82,6 +90,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
   const [cari, setCari] = useState('');
   const [filterTgl, setFilterTgl] = useState('semua'); // semua | hari | bulan
   const [syncing, setSyncing] = useState(false);
+  const [bulanLalu, setBulanLalu] = useState(false);
   const [busyId, setBusyId] = useState(null);
 
   const [employees, setEmployees] = useState([]);
@@ -107,6 +116,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
   const [docDesc, setDocDesc] = useState('');
   const [docUrl, setDocUrl] = useState('');
   const [selectedDocCode, setSelectedDocCode] = useState('');
+  const [aksesMyRep, setAksesMyRep] = useState(true);
 
   const muat = useCallback(async () => {
     setLoading(true);
@@ -118,17 +128,18 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
         supabase.from('devices').select('*').order('created_at', { ascending: false }),
         supabase.from('attendance_events').select('*').order('created_at', { ascending: false }).limit(500),
         supabase.from('signing_documents').select('*').order('created_at', { ascending: false }),
-        supabase.from('policy_acknowledgements').select('*').order('signed_at', { ascending: false }),
+        ambilSemua(() => supabase.from('policy_acknowledgements').select('*').order('signed_at', { ascending: false }).order('id')),
         supabase.from('ftw_submissions').select('*').order('submitted_at', { ascending: false }).limit(300),
         supabase.from('p2h_reports').select('*').order('created_at', { ascending: false }).limit(200),
         supabase.from('sap_reports').select('*').order('submitted_at', { ascending: false }).limit(200),
         supabase.from('meetings').select('*').order('created_at', { ascending: false }).limit(100),
-        supabase.from('meeting_attendances').select('*').order('created_at', { ascending: false }).limit(200),
+        ambilSemua(() => supabase.from('meeting_attendances').select('*').order('attended_at', { ascending: false }).order('id')),
         supabase.from('health_records').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('car_pooling_orders').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('breakdown_reports').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('service_desk_tickets').select('*').order('created_at', { ascending: false }).limit(150),
-        supabase.from('feedbacks').select('*').order('created_at', { ascending: false }).limit(150)
+        supabase.from('feedbacks').select('*').order('created_at', { ascending: false }).limit(150),
+        supabase.rpc('is_myrep_admin')
       ]);
 
       setEmployees(queries[0].data || []);
@@ -148,18 +159,16 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
       setTickets(queries[14].data || []);
       setFeedbacks(queries[15].data || []);
 
-      if ((queries[4].error?.message || '').includes('signing_documents')) {
-        setErr('Tabel signing_documents belum dibuat. Jalankan file migrasi_signing_documents.sql di Supabase SQL Editor.');
-      }
-      if (!selectedDocCode && queries[4].data?.length) {
-        setSelectedDocCode(queries[4].data[0].code);
-      }
+      const gagal = NAMA_DATA.map((nama, i) => (queries[i].error ? `${nama} (${queries[i].error.message})` : '')).filter(Boolean);
+      if (gagal.length) setErr(`Sebagian data gagal dimuat, jadi angka di bawah belum lengkap: ${gagal.join('; ')}`);
+      setAksesMyRep(queries[16].error ? true : queries[16].data === true);
+      if (queries[4].data?.length) setSelectedDocCode(c => c || queries[4].data[0].code);
     } catch (e) {
       setErr(`Gagal memuat data My REP: ${e.message || e}`);
     } finally {
       setLoading(false);
     }
-  }, [selectedDocCode]);
+  }, []);
 
   useEffect(() => {
     muat();
@@ -179,8 +188,8 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
 
   const getEmp = id => {
     const e = empMap.get(id);
-    if (!e) return { nama: id ? String(id).slice(0, 8) : '—', nik: '—', dept: '—' };
-    return { nama: e.full_name || '—', nik: e.employee_no || '—', dept: e.department || '—' };
+    if (!e) return { nama: id ? String(id).slice(0, 8) : '—', nik: '—', dept: '—', jabatan: '' };
+    return { nama: e.full_name || '—', nik: e.employee_no || '—', dept: e.department || '—', jabatan: e.position || e.department || '' };
   };
 
   const q = cari.trim().toLowerCase();
@@ -224,8 +233,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
     setBusyId(d.id);
     setErr('');
     try {
-      const { error } = await supabase.from('signing_documents').update({ active: !d.active }).eq('id', d.id);
-      if (error) throw error;
+      pastikanTersimpan(await supabase.from('signing_documents').update({ active: !d.active }).eq('id', d.id).select('id'));
       setDocs(prev => prev.map(x => (x.id === d.id ? { ...x, active: !d.active } : x)));
     } catch (errObj) {
       setErr(errObj.message);
@@ -238,8 +246,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
     setBusyId(d.id);
     setErr('');
     try {
-      const { error } = await supabase.from('devices').update({ status }).eq('id', d.id);
-      if (error) throw error;
+      pastikanTersimpan(await supabase.from('devices').update({ status }).eq('id', d.id).select('id'));
       setDevices(prev => prev.map(x => (x.id === d.id ? { ...x, status } : x)));
       setPesan(`Perangkat "${d.label || 'HP'}" diubah ke ${status}.`);
     } catch (errObj) {
@@ -253,8 +260,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
     setBusyId(row.id);
     setErr('');
     try {
-      const { error } = await supabase.from('sap_reports').update({ status }).eq('id', row.id);
-      if (error) throw error;
+      pastikanTersimpan(await supabase.from('sap_reports').update({ status }).eq('id', row.id).select('id'));
       setSap(prev => prev.map(x => (x.id === row.id ? { ...x, status } : x)));
       setPesan(`Status SAP diperbarui menjadi ${status}.`);
     } catch (errObj) {
@@ -268,8 +274,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
     setBusyId(a.id);
     setErr('');
     try {
-      const { error } = await supabase.from('work_areas').update({ active: !a.active }).eq('id', a.id);
-      if (error) throw error;
+      pastikanTersimpan(await supabase.from('work_areas').update({ active: !a.active }).eq('id', a.id).select('id'));
       setAreas(prev => prev.map(x => (x.id === a.id ? { ...x, active: !a.active } : x)));
     } catch (errObj) {
       setErr(errObj.message);
@@ -283,8 +288,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
     setBusyId(a.id);
     setErr('');
     try {
-      const { error } = await supabase.from('work_areas').delete().eq('id', a.id);
-      if (error) throw error;
+      pastikanTersimpan(await supabase.from('work_areas').delete().eq('id', a.id).select('id'));
       setAreas(prev => prev.filter(x => x.id !== a.id));
       setPesan(`Lokasi "${a.name}" berhasil dihapus.`);
     } catch (errObj) {
@@ -294,14 +298,10 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
     }
   };
 
-  const witaDateStr = iso => {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '';
-    return new Intl.DateTimeFormat('en-CA', { timeZone: WITA_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-  };
+  const witaDateStr = tanggalWita;
   const hariIniWita = witaDateStr(new Date().toISOString());
   const bulanIniWita = hariIniWita.slice(0, 7);
+  const periodeSinkron = bulanLalu ? periodeSebelum(bulanIniWita) : bulanIniWita;
 
   const lolosFilterTgl = iso => {
     if (filterTgl === 'semua') return true;
@@ -314,7 +314,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
   const sudahInHariIni = useMemo(() => {
     const s = new Set();
     absensi.forEach(r => {
-      if (String(r.kind || '').toLowerCase() === 'in' && witaDateStr(r.client_time || r.created_at) === hariIniWita) {
+      if (jenisAbsen(r) === 'in' && !absenPalsu(r) && witaDateStr(r.client_time || r.created_at) === hariIniWita) {
         s.add(r.employee_id);
       }
     });
@@ -334,69 +334,53 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
 
   // Sinkron otomatis ke Matriks Absensi Harian (app_data module Data_Absensi)
   const sinkronKeMatriks = async () => {
-    const targetPeriode = bulanIniWita;
-    const barisMatriks = (data || []).filter(x => x.module === MOD_ABSENSI && x.data?.Periode === targetPeriode);
-    if (!barisMatriks.length) {
-      setErr(`Periode ${targetPeriode} belum ada di menu Absensi & ATR. Buat periode dulu di sana.`);
-      return;
-    }
+    const targetPeriode = periodeSinkron;
     setSyncing(true);
     setErr('');
     setPesan('');
+    let tersimpan = 0;
     try {
-      const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const byNik = new Map();
-      const byNama = new Map();
-      barisMatriks.forEach(x => {
-        if (x.data?.AMODI) byNik.set(String(x.data.AMODI).trim().toLowerCase(), x);
-        if (x.data?.Nama) byNama.set(norm(x.data.Nama), x);
-      });
-
-      const perBaris = new Map();
-      let diisi = 0;
-      let sudahTerisi = 0;
-      const belumCocok = new Set();
-
-      const urut = [...absensi].sort((a, b) => new Date(a.client_time || a.created_at) - new Date(b.client_time || b.created_at));
-      urut.forEach(r => {
-        if (String(r.kind || '').toLowerCase() === 'out') return;
-        const iso = r.client_time || r.created_at;
-        const tgl = witaDateStr(iso);
-        if (!tgl.startsWith(targetPeriode)) return;
-
-        const e = getEmp(r.employee_id);
-        const matchRow = (e.nik !== '—' && byNik.get(String(e.nik).trim().toLowerCase())) || byNama.get(norm(e.nama));
-        if (!matchRow) {
-          belumCocok.add(e.nama);
+      const aRes = await ambilSemua(() => supabase.from('attendance_events').select('*').gte('created_at', awalBulanWita(targetPeriode)).order('created_at').order('id'));
+      if (aRes.error) throw aRes.error;
+      let hasil, bentrok = 0;
+      // Baris hanya disimpan bila belum berubah sejak dibaca. Bila HR menyimpan di saat bersamaan, baca ulang lalu coba lagi.
+      for (let coba = 0; coba < 3; coba += 1) {
+        const mRes = await ambilSemua(() => supabase.from('app_data').select('row_index,data,updated_at').eq('module', MOD_ABSENSI).eq('data->>Periode', targetPeriode).order('row_index'));
+        if (mRes.error) throw mRes.error;
+        if (!mRes.data.length) {
+          setErr(`Periode ${targetPeriode} belum ada di menu Absensi & ATR. Buat periode dulu di sana.`);
           return;
         }
-        const keyHari = String(Number(tgl.slice(8, 10)));
-        const draft = perBaris.get(matchRow.row_index)?.data || { ...matchRow.data };
-        if (draft[keyHari] && String(draft[keyHari]).trim() !== '') {
-          sudahTerisi += 1;
-          return;
+        const h = susunSinkron({ absensi: aRes.data, matriks: mRes.data, periode: targetPeriode, cariKaryawan: getEmp });
+        hasil = hasil || h;
+        bentrok = 0;
+        for (let i = 0; i < h.updates.length; i += 10) {
+          const res = await Promise.all(h.updates.slice(i, i + 10).map(u => supabase.from('app_data')
+            .update({ data: u.data, updated_at: new Date().toISOString() })
+            .eq('module', MOD_ABSENSI).eq('row_index', u.row_index).eq('updated_at', u.versi).select('row_index')));
+          res.forEach(r => { if (r.data?.length) tersimpan += 1; else if (!r.error) bentrok += 1; });
+          const gagal = res.find(r => r.error);
+          if (gagal) throw gagal.error;
         }
-        const { kode } = tentukanShiftDanKode(matchRow.data?.Jabatan || e.dept, iso);
-        draft[keyHari] = kode;
-        perBaris.set(matchRow.row_index, { row_index: matchRow.row_index, data: draft });
-        diisi += 1;
-      });
-
-      const updates = [...perBaris.values()];
-      if (!updates.length) {
-        setPesan(`Tidak ada absen baru untuk disinkronkan ke ${targetPeriode}. (${sudahTerisi} sel sudah terisi).`);
-        return;
+        if (!bentrok) break;
       }
-      await saveMany(MOD_ABSENSI, updates);
-      if (onRefresh) await onRefresh();
-      const note = belumCocok.size ? ` • ${belumCocok.size} nama belum cocok.` : '';
-      setPesan(`Sinkron selesai ke ${targetPeriode}: ${diisi} sel kosong diisi (W/M), ${sudahTerisi} sel manual tidak ditimpa${note}`);
+      const { diisi, sudahTerisi, palsu, janggal, belumCocok } = hasil;
+      const note = (palsu ? ` • ${palsu} absen Fake GPS/ditolak dilewati` : '')
+        + (janggal ? ` • ${janggal} absen dilewati karena jam HP tidak wajar` : '')
+        + (belumCocok.length ? ` • ${belumCocok.length} nama belum cocok: ${belumCocok.slice(0, 5).join(', ')}${belumCocok.length > 5 ? ', …' : ''}` : '');
+      if (tersimpan && onRefresh) await onRefresh();
+      if (bentrok) setErr(`${bentrok} karyawan belum tersimpan karena barisnya sedang diubah orang lain atau akun ini tidak punya izin ubah absensi. Coba sinkron lagi.`);
+      else if (!diisi) setPesan(`Tidak ada absen baru untuk disinkronkan ke ${targetPeriode}. (${sudahTerisi} absen di sel yang sudah terisi)${note}`);
+      else setPesan(`Sinkron selesai ke ${targetPeriode}: ${tersimpan} karyawan diperbarui, sel yang sudah terisi tidak ditimpa${note}`);
     } catch (e) {
-      setErr(`Gagal sinkron: ${e.message || e}`);
+      setErr(`Gagal sinkron: ${e.message || e}${tersimpan ? ` (${tersimpan} karyawan sudah tersimpan)` : ''}`);
     } finally {
       setSyncing(false);
     }
   };
+
+  // Tombol ubah hanya untuk akun yang juga diakui database sebagai admin My REP.
+  const canWrite = bolehTulis && aksesMyRep;
 
   const pendingDevices = devices.filter(d => String(d.status).toLowerCase() === 'pending').length;
   const fakeGpsCount = absensi.filter(r => r.is_mocked === true).length;
@@ -433,7 +417,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
         <button type="button" className="dcard" data-tone={pendingDevices ? 'amber' : 'gray'} style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('devices'); setCari(''); }}>
           <b>{pendingDevices}</b><span>HP Menunggu Approve</span>
         </button>
-        <button type="button" className="dcard" data-tone={fakeGpsCount ? 'red' : 'gray'} style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('absensi'); setCari('flagged'); }}>
+        <button type="button" className="dcard" data-tone={fakeGpsCount ? 'red' : 'gray'} style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('absensi'); setFilterTgl('semua'); setCari('fake gps'); }}>
           <b>{fakeGpsCount}</b><span>Deteksi Fake GPS</span>
         </button>
         <button type="button" className="dcard" data-tone="green" style={{ cursor: 'pointer', textAlign: 'left', width: '100%' }} onClick={() => { setTab('signing'); setCari(''); }}>
@@ -466,6 +450,7 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
         </div>
 
         {err && <div className="no-results" style={{ color: 'var(--alert)', textAlign: 'left', marginBottom: 10 }}>{err}</div>}
+        {!aksesMyRep && <div className="no-results" style={{ color: 'var(--alert)', textAlign: 'left', marginBottom: 10 }}>Akun ini hanya bisa melihat datanya sendiri di My REP. Untuk melihat data semua karyawan, peran akun harus Admin di website, atau admin/she/hr/supervisor di data karyawan My REP.</div>}
         {pesan && <div className="subtle" style={{ color: '#166534', fontWeight: 600, marginBottom: 10 }}>{pesan}</div>}
 
         {loading && !employees.length && !absensi.length ? (
@@ -479,9 +464,15 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
                 <button type="button" aria-pressed={filterTgl === 'bulan'} onClick={() => setFilterTgl('bulan')}>Bulan Ini</button>
               </div>
               {canWrite && (
-                <button type="button" className="btn primary" disabled={syncing} onClick={sinkronKeMatriks}>
-                  {syncing ? 'Menyinkronkan...' : `Sinkron ke Matriks ${bulanIniWita}`}
-                </button>
+                <>
+                  <select value={bulanLalu ? 'lalu' : 'ini'} disabled={syncing} onChange={e => setBulanLalu(e.target.value === 'lalu')} aria-label="Bulan yang disinkronkan">
+                    <option value="ini">{bulanIniWita} (bulan ini)</option>
+                    <option value="lalu">{periodeSebelum(bulanIniWita)} (bulan lalu)</option>
+                  </select>
+                  <button type="button" className="btn primary" disabled={syncing || loading || !employees.length} onClick={sinkronKeMatriks}>
+                    {syncing ? 'Menyinkronkan...' : `Sinkron ke Matriks ${periodeSinkron}`}
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -492,8 +483,8 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
                   absensi.map(r => {
                     const e = getEmp(r.employee_id);
                     const iso = r.client_time || r.created_at;
-                    const sh = tentukanShiftDanKode(e.dept, iso);
-                    return [fmtWaktu(iso), e.nik, e.nama, e.dept, r.kind, areaMap.get(r.area_id) || '', sh.shift, sh.kode, r.is_mocked ? 'YA' : 'TIDAK', r.status];
+                    const sh = tentukanShiftDanKode(e.jabatan, iso);
+                    return [fmtWaktu(iso), e.nik, e.nama, e.dept, jenisAbsen(r).toUpperCase(), areaMap.get(r.area_id) || '', sh.shift, sh.kode, r.is_mocked ? 'YA' : 'TIDAK', r.status];
                   })
                 )}
               >
@@ -506,20 +497,20 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
                 <tbody>
                   {absensi.filter(r => {
                     const e = getEmp(r.employee_id);
-                    return lolosFilterTgl(r.client_time || r.created_at) && match([e.nama, e.nik, r.kind, areaMap.get(r.area_id), r.status]);
+                    return lolosFilterTgl(r.client_time || r.created_at) && match([e.nama, e.nik, jenisAbsen(r), areaMap.get(r.area_id), r.status, r.is_mocked ? 'fake gps' : '']);
                   }).map(r => {
                     const e = getEmp(r.employee_id);
                     const iso = r.client_time || r.created_at;
-                    const sh = tentukanShiftDanKode(e.dept, iso);
+                    const sh = tentukanShiftDanKode(e.jabatan, iso);
                     return (
                       <tr key={r.id}>
                         <td>{fmtWaktu(iso)}</td>
                         <td>{e.nik}</td>
                         <td><strong>{e.nama}</strong></td>
-                        <td><Badge text={r.kind === 'out' ? 'OUT' : 'IN'} tone={r.kind} /></td>
+                        <td><Badge text={jenisAbsen(r).toUpperCase()} tone={jenisAbsen(r)} /></td>
                         <td>{areaMap.get(r.area_id) || '—'}</td>
                         <td>{sh.shift} ({sh.kode})</td>
-                        <td>{r.is_mocked ? <Badge text="Fake GPS" tone="flagged" /> : <Badge text={r.status || 'accepted'} tone="accepted" />}</td>
+                        <td>{r.is_mocked ? <Badge text="Fake GPS" tone="flagged" /> : <Badge text={r.status || 'accepted'} tone={absenPalsu(r) ? 'flagged' : 'accepted'} />}</td>
                         <td>{r.latitude != null ? `${Number(r.latitude).toFixed(5)}, ${Number(r.longitude).toFixed(5)}` : '—'}</td>
                       </tr>
                     );
@@ -709,13 +700,13 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
             <table className="ttable">
               <thead><tr><th>Waktu</th><th>Nama</th><th>Unit</th><th>Status</th><th>Catatan</th></tr></thead>
               <tbody>
-                {p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_no, r.unit, r.status])).map(r => (
+                {p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_type, r.condition_status])).map(r => (
                   <tr key={r.id}>
                     <td>{fmtWaktu(r.created_at)}</td>
                     <td><strong>{getEmp(r.employee_id).nama}</strong></td>
-                    <td>{r.unit_code || r.unit_no || r.unit || '—'}</td>
-                    <td><Badge text={r.status || 'ok'} tone={r.status || 'accepted'} /></td>
-                    <td>{r.notes || r.remarks || '—'}</td>
+                    <td>{[r.unit_code, r.unit_type].filter(Boolean).join(' • ') || '—'}</td>
+                    <td><Badge text={String(r.condition_status || '—').replace(/_/g, ' ')} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} /></td>
+                    <td>{r.notes || '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -732,13 +723,13 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
                     <td>{fmtWaktu(r.submitted_at || r.created_at)}</td>
                     <td><strong>{getEmp(r.employee_id).nama}</strong></td>
                     <td>{[r.category, r.location].filter(Boolean).join(' • ') || '—'}</td>
-                    <td><Badge text={r.status || 'open'} tone={r.status || 'open'} /></td>
+                    <td><Badge text={String(r.status || 'OPEN').toUpperCase()} tone={r.status || 'open'} /></td>
                     {canWrite && (
                       <td>
-                        <select value={r.status || 'open'} disabled={busyId === r.id} onChange={e => ubahStatusSap(r, e.target.value)}>
-                          <option value="open">open</option>
-                          <option value="progress">progress</option>
-                          <option value="closed">closed</option>
+                        <select value={String(r.status || 'OPEN').toUpperCase()} disabled={busyId === r.id} onChange={e => ubahStatusSap(r, e.target.value)}>
+                          <option value="OPEN">OPEN</option>
+                          <option value="PROGRESS">PROGRESS</option>
+                          <option value="CLOSED">CLOSED</option>
                         </select>
                       </td>
                     )}
@@ -757,8 +748,8 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
                   {meetings.map(m => (
                     <tr key={m.id}>
                       <td><strong>{m.title || m.name || '—'}</strong></td>
-                      <td>{fmtWaktu(m.meeting_date || m.created_at)}</td>
-                      <td>{m.location || '—'}</td>
+                      <td>{fmtWaktu(m.start_time || m.created_at)}</td>
+                      <td>{m.site_name || '—'}</td>
                       <td>{meetAtt.filter(a => a.meeting_id === m.id).length} orang</td>
                     </tr>
                   ))}
@@ -775,13 +766,13 @@ export default function MyRepHub({ canWrite, data = [], onRefresh }) {
                 <thead><tr><th>Jenis</th><th>Waktu</th><th>Karyawan</th><th>Detail</th></tr></thead>
                 <tbody>
                   {health.slice(0, 30).map(r => (
-                    <tr key={`h-${r.id}`}><td>Kesehatan</td><td>{fmtWaktu(r.created_at)}</td><td>{getEmp(r.employee_id).nama}</td><td>{r.notes || r.complaint || r.status || '—'}</td></tr>
+                    <tr key={`h-${r.id}`}><td>Kesehatan</td><td>{fmtWaktu(r.created_at)}</td><td>{getEmp(r.employee_id).nama}</td><td>{r.notes || (r.has_symptoms || r.chest_pain || r.shortness_of_breath || r.heartburn || r.cold_sweat ? 'Ada keluhan' : 'Tidak ada keluhan')}</td></tr>
                   ))}
                   {carpool.slice(0, 30).map(r => (
-                    <tr key={`c-${r.id}`}><td>Transman</td><td>{fmtWaktu(r.created_at)}</td><td>{getEmp(r.employee_id).nama}</td><td>{r.destination || r.route || r.status || '—'}</td></tr>
+                    <tr key={`c-${r.id}`}><td>Transman</td><td>{fmtWaktu(r.created_at)}</td><td>{getEmp(r.employee_id).nama}</td><td>{[r.pickup_location, r.destination].filter(Boolean).join(' → ') || '—'}</td></tr>
                   ))}
                   {breakdown.slice(0, 30).map(r => (
-                    <tr key={`b-${r.id}`}><td>Breakdown</td><td>{fmtWaktu(r.created_at)}</td><td>{getEmp(r.employee_id).nama}</td><td>{r.unit_code || r.description || r.status || '—'}</td></tr>
+                    <tr key={`b-${r.id}`}><td>Breakdown</td><td>{fmtWaktu(r.created_at)}</td><td>{getEmp(r.employee_id).nama}</td><td>{[r.hull_no, r.damage_desc].filter(Boolean).join(' • ') || '—'}</td></tr>
                   ))}
                 </tbody>
               </table>

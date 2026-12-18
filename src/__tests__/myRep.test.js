@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import { jenisAbsen, absenPalsu, susunSinkron, awalBulanWita, periodeSebelum, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
+import { bolehMasukWeb, pesanGagalMasuk } from '../aksesWeb.js';
+
+const matriks = [
+  { row_index: 1, data: { Nama: 'Budi Santoso', AMODI: 'A1', Jabatan: 'Operator HD', Periode: '2026-12', 5: 'C' } },
+  { row_index: 2, data: { Nama: 'Siti', AMODI: 'A2', Jabatan: 'Admin HR', Periode: '2026-12' } }
+];
+const orang = { b: { nama: 'Budi Santoso', nik: 'a1', dept: '' }, s: { nama: 'SITI', nik: '—', dept: '' }, x: { nama: 'Asing', nik: '—', dept: '' } };
+const sinkron = absensi => susunSinkron({ absensi, matriks, periode: '2026-12', cariKaryawan: id => orang[id] });
+const absen = (employee_id, client_time, lain = {}) => ({ employee_id, client_time, kind: 'in', ...lain });
+
+describe('absen My REP', () => {
+  it('membaca arah absen dari Android dan web-HP', () => {
+    expect(jenisAbsen({ kind: 'in' })).toBe('in');
+    expect(jenisAbsen({ kind: 'out' })).toBe('out');
+    expect(jenisAbsen({ kind: 'presence', event_type: 'in' })).toBe('in');
+    expect(jenisAbsen({ kind: 'presence', event_type: 'out' })).toBe('out');
+  });
+  it('mengisi sel kosong, mencocokkan NIK lalu nama, tanpa menimpa isian HR', () => {
+    const h = sinkron([absen('b', '2026-12-05T00:00:00Z'), absen('b', '2026-12-07T15:00:00Z'), absen('s', '2026-12-07T00:00:00Z'), absen('x', '2026-12-07T00:00:00Z')]);
+    expect(h.sudahTerisi).toBe(1);
+    expect(h.diisi).toBe(2);
+    expect(h.updates.find(u => u.row_index === 1).data).toMatchObject({ 5: 'C', 7: 'M' });
+    expect(h.updates.find(u => u.row_index === 2).data[7]).toBe('W');
+    expect(h.belumCocok).toEqual(['Asing']);
+    expect(matriks[0].data[7]).toBeUndefined();
+  });
+  it('melewati absen pulang dan Fake GPS, lalu memakai absen sah berikutnya', () => {
+    expect(sinkron([absen('b', '2026-12-08T00:00:00Z', { kind: 'presence', event_type: 'out' })]).diisi).toBe(0);
+    const h = sinkron([absen('b', '2026-12-08T00:00:00Z', { is_mocked: true }), absen('b', '2026-12-08T15:30:00Z')]);
+    expect([h.palsu, h.diisi, h.updates[0].data[8]]).toEqual([1, 1, 'M']);
+    expect(absenPalsu({ status: 'rejected' })).toBe(true);
+    expect(absenPalsu({ status: 'valid' })).toBe(false);
+  });
+  it('melewati jam HP yang tidak wajar tetapi menerima kiriman terlambat', () => {
+    expect(sinkron([absen('b', '2026-12-20T00:00:00Z', { created_at: '2026-12-18T00:00:00Z' })]).janggal).toBe(1);
+    expect(sinkron([absen('b', '2026-12-01T00:00:00Z', { created_at: '2026-12-18T00:00:00Z' })]).janggal).toBe(1);
+    expect(sinkron([absen('b', '2026-12-16T00:00:00Z', { created_at: '2026-12-18T00:00:00Z' })]).diisi).toBe(1);
+  });
+  it('tidak menebak bila nama kembar di matriks', () => {
+    const kembar = [1, 2].map(row_index => ({ row_index, data: { Nama: 'Ahmad', Periode: '2026-12' } }));
+    const h = susunSinkron({ absensi: [absen('a', '2026-12-07T00:00:00Z')], matriks: kembar, periode: '2026-12', cariKaryawan: () => ({ nama: 'Ahmad', nik: '—' }) });
+    expect([h.diisi, h.belumCocok]).toEqual([0, ['Ahmad']]);
+  });
+  it('menghitung periode sebelumnya', () => {
+    expect([periodeSebelum('2027-01'), periodeSebelum('2026-12')]).toEqual(['2026-12', '2026-11']);
+  });
+  it('memakai batas bulan WITA', () => {
+    expect(sinkron([absen('s', '2026-11-30T16:30:00Z')]).updates[0].data[1]).toBe('W');
+    expect(sinkron([absen('s', '2026-11-30T15:30:00Z')]).diisi).toBe(0);
+    expect(awalBulanWita('2026-12')).toBe('2026-11-29T16:00:00.000Z');
+    expect(tentukanShiftDanKode('Operator', '2026-12-18T10:00:00Z').kode).toBe('M');
+  });
+  it('mengambil lebih dari 1000 baris dan meneruskan error', async () => {
+    const isi = Array.from({ length: 2300 }, (_, i) => i);
+    const r = await ambilSemua(() => ({ range: async (a, b) => ({ data: isi.slice(a, b + 1), error: null }) }));
+    expect(r.data).toEqual(isi);
+    expect((await ambilSemua(() => ({ range: async () => ({ data: null, error: 'x' }) }))).error).toBe('x');
+  });
+});
+
+describe('akses website', () => {
+  it('ditentukan peran dan izin', () => {
+    expect(bolehMasukWeb({ role: 'admin' }, [])).toBe(true);
+    expect(bolehMasukWeb({ role: 'viewer' }, [{ can_read: true }])).toBe(true);
+    expect(bolehMasukWeb({ role: 'viewer' }, [{ can_read: false, can_write: false }])).toBe(false);
+    expect(bolehMasukWeb(null, [])).toBe(false);
+  });
+  it('menerjemahkan penolakan login Google', () => {
+    expect(pesanGagalMasuk('#error=access_denied&error_code=signup_disabled&error_description=Signups+not+allowed')).toMatch(/belum terdaftar/);
+    expect(pesanGagalMasuk('#access_token=abc')).toBe('');
+  });
+});
