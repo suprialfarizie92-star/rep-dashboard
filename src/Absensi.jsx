@@ -5,7 +5,7 @@ import { FormModal, deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
 import { useTabelPintar } from './TabelPintar.jsx';
 import { supabase } from './supabase.js';
 import { DEPT, val } from './utils.js';
-import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, periodeKey, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
+import { KETERANGAN, KODE, MOD_ABSENSI, WARNA, BARIS_KONFIG, GRUP, POLA_SHIFT, adalahMagang, bacaKonfig, planEfektif, shiftEfektif, bacaLembarAbsensi, periksaImpor, samakanNama, hitungKpiYtd, kosongAgg, nk, pencocokAmodi, periodeKey, rekapAgg, tambahAgg, barisIndex, dataBaris, grupDari, hariDalam, hariList, hitungKpi, rekap } from './absensi.js';
 import AbsensiInput from './AbsensiInput.jsx';
 import { rencanaSinkronAtr } from './sinkronAtr.js';
 import './dashboard.css';
@@ -141,16 +141,18 @@ export default function Absensi({ data, loading, canWrite, onRefresh, tabAwal })
       const sebelumnya = periodeList.filter(p => p < hasil.periode)[0];
       const jmlSebelum = sebelumnya ? semuaBaris.filter(x => x.data.Periode === sebelumnya).length : 0;
       const pk = periksaImpor(hasil, cocok, jmlSebelum);
+      const rapi = samakanNama(hasil.orang, cocok);
+      const gantiNama = rapi.diubah.length ? `\n\nNama disamakan dengan Data Karyawan (${rapi.diubah.length}):${rapi.diubah.slice(0, 15).map(x => `\n- ${x.lama} → ${x.baru} (${x.amodi})`).join('')}${rapi.diubah.length > 15 ? `\n- dan ${rapi.diubah.length - 15} lainnya` : ''}` : '';
       const sebut = (judul, a) => (a.length ? `\n- ${judul} (${a.length}): ${a.slice(0, 5).join(', ')}${a.length > 5 ? ', ...' : ''}` : '');
-      const catatan = `${sebut('Nama tidak cocok dengan Data Karyawan, AMODI tidak bisa diisi', pk.tanpaAmodi)}${sebut('Baris tanpa satu pun kode absensi', pk.kosong)}${sebut('Nama dan jabatan kembar', pk.kembar)}${pk.turunBanyak ? `\n- Jumlah orang turun jauh: ${jmlSebelum} di ${label(sebelumnya)} menjadi ${hasil.orang.length}. Pastikan ini file yang benar.` : ''}`;
-      const ok = window.confirm(`Impor ${label(hasil.periode)}: ${hasil.orang.length} orang${hasil.magang ? ` (${hasil.magang} peserta magang tidak dimasukkan)` : ''}${jmlSebelum && !pk.turunBanyak ? `, ${pk.selisih >= 0 ? '+' : ''}${pk.selisih} dibanding ${label(sebelumnya)}` : ''}.\n${ada ? `Data absensi ${label(hasil.periode)} yang sudah ada (${ada} orang) akan DIGANTI.` : 'Periode ini belum ada datanya.'}${catatan ? `\n\nPerlu diperiksa:${catatan}` : '\n\nSemua nama cocok dengan Data Karyawan.'}\n\nLanjutkan?`);
+      const catatan = `${sebut('Nama tidak cocok dengan Data Karyawan, AMODI tidak bisa diisi', pk.tanpaAmodi)}${sebut('Lebih dari satu baris mirip karyawan yang sama, nama dan AMODI tidak diisi', rapi.ganda)}${sebut('Baris tanpa satu pun kode absensi', pk.kosong)}${sebut('Nama dan jabatan kembar', pk.kembar)}${pk.turunBanyak ? `\n- Jumlah orang turun jauh: ${jmlSebelum} di ${label(sebelumnya)} menjadi ${hasil.orang.length}. Pastikan ini file yang benar.` : ''}`;
+      const ok = window.confirm(`Impor ${label(hasil.periode)}: ${hasil.orang.length} orang${hasil.magang ? ` (${hasil.magang} peserta magang tidak dimasukkan)` : ''}${jmlSebelum && !pk.turunBanyak ? `, ${pk.selisih >= 0 ? '+' : ''}${pk.selisih} dibanding ${label(sebelumnya)}` : ''}.\n${ada ? `Data absensi ${label(hasil.periode)} yang sudah ada (${ada} orang) akan DIGANTI.` : 'Periode ini belum ada datanya.'}${gantiNama}${catatan ? `\n\nPerlu diperiksa:${catatan}` : '\n\nSemua nama cocok dengan Data Karyawan.'}\n\nLanjutkan?`);
       if (!ok) return;
       try { await supabase.rpc('buat_snapshot', { p_modul: [MOD_ABSENSI], p_alasan: `Sebelum impor absensi ${hasil.periode}` }); } catch (err) { /* snapshot opsional */ }
       const dasar = Number(hasil.periode.replace('-', '')) * 1000;
       if (ada) { const { error } = await supabase.from('app_data').delete().eq('module', MOD_ABSENSI).gt('row_index', dasar).lt('row_index', dasar + 1000); if (error) throw new Error(error.message); }
-      await saveMany(MOD_ABSENSI, hasil.orang.map((o, i) => ({ row_index: barisIndex(hasil.periode, i + 1), data: dataBaris(hasil.periode, o) })));
+      await saveMany(MOD_ABSENSI, rapi.orang.map((o, i) => ({ row_index: barisIndex(hasil.periode, i + 1), data: dataBaris(hasil.periode, o) })));
       setPilih(hasil.periode);
-      setPesan(`Absensi ${label(hasil.periode)} diimpor: ${hasil.orang.length} orang.`);
+      setPesan(`Absensi ${label(hasil.periode)} diimpor: ${hasil.orang.length} orang${rapi.diubah.length ? `, ${rapi.diubah.length} nama disamakan dengan Data Karyawan` : ''}.`);
       if (onRefresh) await onRefresh();
     } catch (err) { setPesan(`Gagal impor: ${err.message}`); } finally { setSibuk(false); }
   };

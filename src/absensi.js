@@ -141,7 +141,7 @@ export function bacaLembarAbsensi(grid) {
   return { periode, hariDalamBulan: n, orang, magang };
 }
 
-export const dataBaris = (periode, o) => ({ Periode: periode, No: o.No, Nama: o.Nama, Jabatan: o.Jabatan, ...o.hari });
+export const dataBaris = (periode, o) => ({ Periode: periode, No: o.No, Nama: o.Nama, Jabatan: o.Jabatan, ...(o.AMODI ? { AMODI: o.AMODI } : {}), ...o.hari });
 
 // ---- Pencocokan nama absensi -> AMODI di Data Karyawan ----
 const token = s => String(s ?? '').toUpperCase().replace(/\([^)]*\)/g, ' ').split(/[^A-Z0-9]+/).filter(Boolean);
@@ -172,11 +172,35 @@ export function pencocokAmodi(karyawan) {
     const t = token(nama); if (!t.length) return null;
     const key = t.join('');
     let c = pilih(list.filter(k => k.key === key), jabatan);
-    if (c) return { amodi: c.amodi, jabatan: c.jabatan, dept: c.dept, pasti: true };
+    if (c) return { amodi: c.amodi, nama: c.nama, jabatan: c.jabatan, dept: c.dept, pasti: true };
     const perkiraan = list.filter(k => { const n = Math.min(k.t.length, t.length); if ([...k.t.slice(n), ...t.slice(n)].some(x => x.length > 1)) return false; for (let i = 0; i < n; i += 1) if (!tokSama(k.t[i], t[i])) return false; return true; });
     c = pilih(perkiraan, jabatan);
-    return c ? { amodi: c.amodi, jabatan: c.jabatan, dept: c.dept, pasti: false } : null;
+    return c ? { amodi: c.amodi, nama: c.nama, jabatan: c.jabatan, dept: c.dept, pasti: false } : null;
   };
+}
+
+/**
+ * Samakan nama hasil baca Excel dengan Data Karyawan dan isi AMODI-nya. Yang tidak cocok dibiarkan apa adanya.
+ * Bila dua baris jatuh ke AMODI yang sama, hanya kecocokan nama persis yang dipakai; selain itu keduanya tidak disentuh.
+ */
+export function samakanNama(orang, cocok) {
+  const hasil = orang.map(o => cocok(o.Nama, o.Jabatan));
+  const per = new Map();
+  hasil.forEach((m, i) => { if (m) per.set(m.amodi, [...(per.get(m.amodi) || []), i]); });
+  const ganda = [];
+  per.forEach(idx => {
+    if (idx.length < 2) return;
+    const pasti = idx.filter(i => hasil[i].pasti);
+    idx.forEach(i => { if (pasti.length === 1 && pasti[0] === i) return; hasil[i] = null; ganda.push(orang[i].Nama); });
+  });
+  const diubah = [];
+  const baru = orang.map((o, i) => {
+    const m = hasil[i]; if (!m) return o;
+    const nama = String(m.nama).trim();
+    if (nama !== o.Nama) diubah.push({ lama: o.Nama, baru: nama, amodi: m.amodi });
+    return { ...o, Nama: nama, AMODI: m.amodi };
+  });
+  return { orang: baru, diubah, ganda };
 }
 
 // ---- Year to date ----
