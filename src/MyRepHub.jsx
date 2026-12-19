@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
 import { tentukanShiftDanKode, jenisAbsen, absenPalsu, susunSinkron, petaJabatan, periodeSebelum, hariKerja, awalBulanWita, ambilSemua } from './myRep.js';
-import { AreaKaryawan, Ftw, Ipeak, Laporan, Layanan, Meeting, Peringatan, PeranKaryawan, PutusanAbsen, Sap, layananTerbuka } from './MyRepPanel.jsx';
+import { AreaKaryawan, Ftw, Induksi, Ipeak, Laporan, Layanan, Meeting, Peringatan, PeranKaryawan, PutusanAbsen, Sap, layananTerbuka } from './MyRepPanel.jsx';
 import { MOD_ABSENSI } from './absensi.js';
 
 const WITA_TZ = 'Asia/Makassar';
@@ -80,6 +80,7 @@ const TABS = [
   ['meeting', 'Meeting'],
   ['kesehatan', 'Kesehatan'],
   ['desk', 'Permintaan & Masukan'],
+  ['induksi', 'Induksi'],
   ['ipeak', 'Refresh K3LH'],
   ['laporan', 'Laporan Bulanan'],
   ['areas', 'Area Kerja'],
@@ -721,6 +722,8 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
           </div>
         ) : tab === 'desk' ? (
           <Layanan k={k} tickets={tickets} carpool={carpool} breakdown={breakdown} feedbacks={feedbacks} muat={muat} />
+        ) : tab === 'induksi' ? (
+          <Induksi k={k} materi={materi} hasil={hasilIpeak} data={data} employees={employees} muat={muat} />
         ) : tab === 'ipeak' ? (
           <Ipeak k={k} materi={materi} hasil={hasilIpeak} data={data} employees={employees} muat={muat} />
         ) : tab === 'laporan' ? (

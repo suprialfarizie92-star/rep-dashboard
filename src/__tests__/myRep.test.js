@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jenisAbsen, absenPalsu, sapTerlambat, susunTraining, jumlahLaporan, barisLaporan, hariKerja, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
+import { jenisAbsen, absenPalsu, sapTerlambat, susunTraining, rekapInduksi, jumlahLaporan, barisLaporan, hariKerja, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
 import { bolehMasukWeb, pesanGagalMasuk } from '../aksesWeb.js';
 
 const matriks = [
@@ -112,5 +112,13 @@ describe('pengembangan My REP', () => {
   it('menjumlah laporan bulanan', () => {
     const t = jumlahLaporan([{ dept: 'A', hari_hadir: 3, hari_ftw: 3 }, { dept: 'B', hari_hadir: 1, hari_ftw: 0 }]);
     expect(barisLaporan(t)).toMatchObject({ dept: 'TOTAL', hari_hadir: 4, ftwPct: '75,0%', p2hPct: '—' });
+  });
+
+  it('merekap induksi dari materi aktif saja', () => {
+    const materi = [{ id: 'a', jenis: 'INDUKSI', active: true }, { id: 'b', jenis: 'INDUKSI', active: true }, { id: 'c', jenis: 'INDUKSI', active: false }, { id: 's', jenis: 'SOAL_INDUKSI', active: true }, { id: 'r', jenis: 'REFRESH', active: true }];
+    const employees = [{ id: 1, full_name: 'Ani' }, { id: 2, full_name: 'Budi' }, { id: 3, full_name: 'Cici' }, { id: 4, full_name: 'Doni', active: false }];
+    const h = (employee_id, material_id, score, passed) => ({ employee_id, material_id, score, passed });
+    const r = rekapInduksi({ materi, employees, hasil: [h(1, 'a', 100, true), h(1, 'b', 100, true), h(1, 's', 60, false), h(1, 's', 80, true), h(2, 'a', 100, true), h(2, 'c', 100, true), h(3, 'r', 100, true)] });
+    expect(r.map(x => [x.nama, x.dibaca, x.jumlah, x.nilai, x.status])).toEqual([['Budi', 1, 2, null, 'MEMBACA'], ['Cici', 0, 2, null, 'BELUM MULAI'], ['Ani', 2, 2, 80, 'LULUS']]);
   });
 });

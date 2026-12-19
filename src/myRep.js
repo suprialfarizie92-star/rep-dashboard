@@ -208,6 +208,22 @@ export function susunTraining({ hasil, realisasi, training, cariKaryawan }) {
   return { updates, sudahAda, belumCocok };
 }
 
+/** Kemajuan induksi per karyawan aktif. Yang belum lulus di atas. */
+export function rekapInduksi({ materi, hasil, employees }) {
+  const aktif = new Set(materi.filter(m => m.jenis === 'INDUKSI' && m.active).map(m => m.id)), soal = materi.find(m => m.jenis === 'SOAL_INDUKSI')?.id;
+  const per = new Map();
+  hasil.forEach(h => {
+    const r = per.get(h.employee_id) || { baca: new Set(), nilai: null, lulus: false };
+    if (aktif.has(h.material_id) && h.passed) r.baca.add(h.material_id);
+    if (soal && h.material_id === soal) { r.nilai = Math.max(r.nilai ?? 0, h.score); r.lulus ||= h.passed; }
+    per.set(h.employee_id, r);
+  });
+  return employees.filter(e => e.active !== false).map(e => {
+    const r = per.get(e.id), dibaca = r?.baca.size || 0;
+    return { id: e.id, nik: e.employee_no, nama: e.full_name, dept: e.department, dibaca, jumlah: aktif.size, nilai: r?.nilai ?? null, status: r?.lulus ? 'LULUS' : r?.nilai != null ? 'BELUM LULUS' : dibaca ? 'MEMBACA' : 'BELUM MULAI' };
+  }).sort((a, b) => (a.status === 'LULUS') - (b.status === 'LULUS') || String(a.nama).localeCompare(String(b.nama)));
+}
+
 /** Baris total dari laporan bulanan per departemen. */
 export const jumlahLaporan = baris => baris.reduce((t, b) => { Object.entries(b).forEach(([k, v]) => { if (k !== 'dept') t[k] = (t[k] || 0) + Number(v || 0); }); return t; }, { dept: 'TOTAL' });
 const persen = (a, b) => (Number(b) ? `${(Number(a) / Number(b) * 100).toFixed(1).replace('.', ',')}%` : '—');

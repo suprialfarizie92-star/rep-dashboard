@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
-import { URUT_FTW, ambilSemua, barisLaporan, jumlahLaporan, sapTerlambat, susunTraining, tanggalWita } from './myRep.js';
+import { URUT_FTW, ambilSemua, barisLaporan, jumlahLaporan, rekapInduksi, sapTerlambat, susunTraining, tanggalWita } from './myRep.js';
 import { groupsOf } from './training.js';
 
 // Isi tab My REP yang punya tindakan. `k` = alat bersama dari MyRepHub:
@@ -330,9 +330,12 @@ export function AreaKaryawan({ k, employees, areas, pasangan, muat }) {
   </section>;
 }
 
-/* ---------- iPeak ---------- */
+/* ---------- Refresh K3LH dan Induksi (tabel ipeak_*) ---------- */
 const SOAL_BARU = () => ({ question: '', options: ['', '', '', ''], answer: 0 });
-export function Ipeak({ k, materi, hasil, data, employees, muat }) {
+/** jenis REFRESH: materi + kuis. INDUKSI: materi yang dibaca lalu dinyatakan. SOAL_INDUKSI: satu paket soal. */
+export function Ipeak({ k, jenis = 'REFRESH', materi: semuaMateri, hasil, data, employees, muat }) {
+  const adaSoal = jenis !== 'INDUKSI', adaTautan = jenis !== 'SOAL_INDUKSI';
+  const materi = useMemo(() => semuaMateri.filter(m => (m.jenis || 'REFRESH') === jenis), [semuaMateri, jenis]);
   const [form, setForm] = useState(null); // { id?, title, description, url, training_name, pass_score, soal:[] }
   const [buka, setBuka] = useState(null);
   const { getEmp, canWrite, busyId, jalankan, fmtWaktu, Badge, unduhCsv } = k;
@@ -345,6 +348,7 @@ export function Ipeak({ k, materi, hasil, data, employees, muat }) {
   const simpanForm = e => {
     e.preventDefault();
     jalankan('ipeak', async () => {
+      if (jenis === 'SOAL_INDUKSI' && !form.soal.length) throw new Error('Isi minimal satu soal.');
       const soal = form.soal.map((q, i) => {
         const isi = q.options.map((t, n) => ({ t: t.trim(), benar: n === q.answer })).filter(o => o.t);
         if (!q.question.trim() || isi.length < 2) throw new Error(`Soal ${i + 1}: isi pertanyaan dan minimal 2 pilihan.`);
@@ -356,14 +360,14 @@ export function Ipeak({ k, materi, hasil, data, employees, muat }) {
       const baris = { title: form.title.trim(), description: form.description.trim() || null, url: form.url.trim() || null, training_name: form.training_name || null, pass_score: Number(form.pass_score) };
       let id = form.id;
       if (id) await simpan(supabase.from('ipeak_materials').update(baris).eq('id', id));
-      else { const r = await supabase.from('ipeak_materials').insert({ ...baris, active: false }).select('id').single(); if (r.error) throw r.error; id = r.data.id; setForm(f => ({ ...f, id })); }
+      else { const r = await supabase.from('ipeak_materials').insert({ ...baris, jenis, active: false }).select('id').single(); if (r.error) throw r.error; id = r.data.id; setForm(f => ({ ...f, id })); }
       // Soal baru ditulis dulu, lalu yang lama dihapus, supaya materi tidak pernah kosong bila jaringan putus.
       const lama = await supabase.from('ipeak_questions').select('id').eq('material_id', id); if (lama.error) throw lama.error;
       if (soal.length) { const r = await supabase.from('ipeak_questions').insert(soal.map(q => ({ ...q, material_id: id }))); if (r.error) throw r.error; }
       if (lama.data.length) { const r = await supabase.from('ipeak_questions').delete().in('id', lama.data.map(x => x.id)); if (r.error) throw r.error; }
       if (!form.id) await simpan(supabase.from('ipeak_materials').update({ active: true }).eq('id', id));
       setForm(null); await muat();
-    }, 'Materi tersimpan dan tampil di aplikasi HP.');
+    }, jenis === 'SOAL_INDUKSI' ? 'Soal tersimpan.' : 'Materi tersimpan dan tampil di aplikasi HP.');
   };
   const aktif = m => jalankan(m.id, async () => { await simpan(supabase.from('ipeak_materials').update({ active: !m.active }).eq('id', m.id)); await muat(); });
   const catat = m => {
@@ -387,14 +391,14 @@ export function Ipeak({ k, materi, hasil, data, employees, muat }) {
     const set = x => setForm({ ...form, ...x });
     const setSoal = (i, x) => set({ soal: form.soal.map((q, n) => (n === i ? { ...q, ...x } : q)) });
     return <form onSubmit={simpanForm} style={{ display: 'grid', gap: 12, maxWidth: 760 }}>
-      <h3 style={{ margin: 0 }}>{form.id ? 'Ubah materi' : 'Materi baru'}</h3>
+      <h3 style={{ margin: 0 }}>{!adaTautan ? 'Ubah soal induksi' : form.id ? 'Ubah materi' : 'Materi baru'}</h3>
       <div className="ud-grid">
         <label className="ud-field">Judul<input required maxLength={150} value={form.title} onChange={e => set({ title: e.target.value })} /></label>
-        <label className="ud-field">Nilai lulus (%)<input type="number" min="0" max="100" required value={form.pass_score} onChange={e => set({ pass_score: e.target.value })} /></label>
-        <label className="ud-field">Tautan video / PDF<input type="url" value={form.url} placeholder="https://drive.google.com/..." onChange={e => set({ url: e.target.value })} /><small>Pastikan berkasnya bisa dibuka siapa saja yang punya tautan.</small></label>
-        <label className="ud-field">Terhubung ke training<select value={form.training_name} onChange={e => set({ training_name: e.target.value })}><option value="">Tidak dihubungkan</option>{training.map(([g, n]) => <optgroup key={g} label={g}>{n.map(x => <option key={x}>{x}</option>)}</optgroup>)}</select></label>
+        {adaSoal && <label className="ud-field">Nilai lulus (%)<input type="number" min="0" max="100" required value={form.pass_score} onChange={e => set({ pass_score: e.target.value })} /></label>}
+        {adaTautan && <label className="ud-field">Tautan video / PDF<input type="url" value={form.url} placeholder="https://drive.google.com/..." onChange={e => set({ url: e.target.value })} /><small>Pastikan berkasnya bisa dibuka siapa saja yang punya tautan.</small></label>}
+        {adaSoal && <label className="ud-field">Terhubung ke training<select value={form.training_name} onChange={e => set({ training_name: e.target.value })}><option value="">Tidak dihubungkan</option>{training.map(([g, n]) => <optgroup key={g} label={g}>{n.map(x => <option key={x}>{x}</option>)}</optgroup>)}</select></label>}
       </div>
-      <label className="ud-field">Ringkasan<textarea rows={3} value={form.description} onChange={e => set({ description: e.target.value })} /></label>
+      <label className="ud-field">{jenis === 'INDUKSI' ? 'Isi materi' : jenis === 'SOAL_INDUKSI' ? 'Petunjuk (opsional)' : 'Ringkasan'}<textarea rows={jenis === 'INDUKSI' ? 8 : 3} value={form.description} onChange={e => set({ description: e.target.value })} /></label>
       {form.soal.map((q, i) => <fieldset key={i} style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, display: 'grid', gap: 8 }}>
         <legend>Soal {i + 1} <button type="button" className="btn light" onClick={() => set({ soal: form.soal.filter((_, n) => n !== i) })}>Hapus</button></legend>
         <label className="ud-field">Pertanyaan<input required value={q.question} onChange={e => setSoal(i, { question: e.target.value })} /></label>
@@ -404,34 +408,54 @@ export function Ipeak({ k, materi, hasil, data, employees, muat }) {
         <span className="subtle">Tandai bulatan di jawaban yang benar.</span>
       </fieldset>)}
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" className="btn light" onClick={() => set({ soal: [...form.soal, SOAL_BARU()] })}>Tambah soal</button>
-        <button type="submit" className="btn primary" disabled={busyId === 'ipeak'}>{busyId === 'ipeak' ? 'Menyimpan...' : 'Simpan materi'}</button>
+        {adaSoal && <button type="button" className="btn light" onClick={() => set({ soal: [...form.soal, SOAL_BARU()] })}>Tambah soal</button>}
+        <button type="submit" className="btn primary" disabled={busyId === 'ipeak'}>{busyId === 'ipeak' ? 'Menyimpan...' : adaTautan ? 'Simpan materi' : 'Simpan soal'}</button>
         <button type="button" className="btn light" disabled={busyId === 'ipeak'} onClick={() => setForm(null)}>Batal</button>
       </div>
     </form>;
   }
   return <>
-    {canWrite && <button type="button" className="btn primary" style={{ marginBottom: 10 }} onClick={() => setForm({ title: '', description: '', url: '', training_name: '', pass_score: 70, soal: [SOAL_BARU()] })}>Tambah materi</button>}
+    {canWrite && adaTautan && <button type="button" className="btn primary" style={{ marginBottom: 10 }} onClick={() => setForm({ title: '', description: '', url: '', training_name: '', pass_score: 70, soal: adaSoal ? [SOAL_BARU()] : [] })}>Tambah materi</button>}
     <div className="tr-scroll"><table className="ttable">
-      <thead><tr><th>Materi</th><th>Training terkait</th><th>Nilai lulus</th><th>Lulus</th><th>Status</th><th>Aksi</th></tr></thead>
+      <thead><tr><th>{adaTautan ? 'Materi' : 'Soal'}</th>{adaSoal && <><th>Training terkait</th><th>Nilai lulus</th></>}<th>{adaSoal ? 'Lulus' : 'Sudah membaca'}</th><th>Status</th><th>Aksi</th></tr></thead>
       <tbody>{materi.map(m => {
         const h = hasil.filter(x => x.material_id === m.id), lulus = new Set(h.filter(x => x.passed).map(x => x.employee_id));
         return <React.Fragment key={m.id}><tr>
-          <td><strong>{m.title}</strong></td><td>{m.training_name || '—'}</td><td>{m.pass_score}%</td><td>{lulus.size} / {employees.filter(e => e.active !== false).length}</td>
+          <td><strong>{m.title}</strong></td>{adaSoal && <><td>{m.training_name || '—'}</td><td>{m.pass_score}%</td></>}<td>{lulus.size} / {employees.filter(e => e.active !== false).length}</td>
           <td><Badge text={m.active ? 'Aktif' : 'Nonaktif'} tone={m.active ? 'aktif' : 'nonaktif'} /></td>
           <td style={{ whiteSpace: 'nowrap' }}>
             <button type="button" className="btn light" aria-expanded={buka === m.id} onClick={() => setBuka(buka === m.id ? null : m.id)}>Hasil ({h.length})</button>{' '}
             {canWrite && <><button type="button" className="btn light" disabled={busyId === m.id} onClick={() => sunting(m)}>Ubah</button>{' '}
-              <button type="button" className="btn light" disabled={busyId === m.id} onClick={() => aktif(m)}>{m.active ? 'Nonaktifkan' : 'Aktifkan'}</button>{' '}
+              {adaTautan && <button type="button" className="btn light" disabled={busyId === m.id} onClick={() => aktif(m)}>{m.active ? 'Nonaktifkan' : 'Aktifkan'}</button>}{' '}
               {m.training_name && lulus.size > 0 && <button type="button" className="btn primary" disabled={busyId === m.id} onClick={() => catat(m)}>Catat ke Training</button>}</>}
           </td>
         </tr>{buka === m.id && <tr><td colSpan={6} style={{ whiteSpace: 'normal' }}>
           {h.length ? <><button type="button" className="btn light" onClick={() => unduhCsv(`ipeak-${m.title}.csv`, ['Waktu', 'NIK', 'Nama', 'Departemen', 'Nilai', 'Lulus'], h.map(x => { const e = getEmp(x.employee_id); return [fmtWaktu(x.created_at), e.nik, e.nama, e.dept, x.score, x.passed ? 'YA' : 'TIDAK']; }))}>Unduh CSV</button>
-            <ul>{h.slice(0, 100).map(x => <li key={x.id}>{fmtWaktu(x.created_at)} • {getEmp(x.employee_id).nama}: {x.score}% ({x.passed ? 'lulus' : 'belum lulus'})</li>)}</ul></> : 'Belum ada yang mengerjakan.'}
+            <ul>{h.slice(0, 100).map(x => <li key={x.id}>{fmtWaktu(x.created_at)} • {getEmp(x.employee_id).nama}{adaSoal ? `: ${x.score}% (${x.passed ? 'lulus' : 'belum lulus'})` : ''}</li>)}</ul></> : adaSoal ? 'Belum ada yang mengerjakan.' : 'Belum ada yang membaca.'}
         </td></tr>}</React.Fragment>;
       })}</tbody>
-    </table>{!materi.length && <Kosong>Belum ada materi Refresh K3LH. Tambahkan video atau PDF beserta soalnya.</Kosong>}</div>
+    </table>{!materi.length && <Kosong>{jenis === 'REFRESH' ? 'Belum ada materi Refresh K3LH. Tambahkan video atau PDF beserta soalnya.' : jenis === 'INDUKSI' ? 'Belum ada materi induksi. Selama kosong, Soal Induksi terkunci di aplikasi HP.' : 'Paket soal induksi belum tersedia di database.'}</Kosong>}</div>
   </>;
+}
+
+/** Tab Induksi: materi, soal, dan rekap per karyawan. */
+export function Induksi(p) {
+  const { k, materi, hasil, employees } = p;
+  const { match, getEmp, unduhCsv, Badge } = k;
+  const rekap = useMemo(() => rekapInduksi({ materi, hasil, employees }), [materi, hasil, employees]);
+  const tampil = rekap.filter(r => match([r.nama, r.nik, r.dept, r.status]));
+  return <div style={{ display: 'grid', gap: 22 }}>
+    <section><h3 style={{ margin: '0 0 8px' }}>Materi Induksi</h3><p className="subtle">Karyawan membuka tiap materi, lalu menekan "Saya telah membaca" di bagian paling bawah.</p><Ipeak {...p} jenis="INDUKSI" /></section>
+    <section><h3 style={{ margin: '0 0 8px' }}>Soal Induksi</h3><p className="subtle">Terbuka di HP setelah karyawan membaca semua materi yang aktif.</p><Ipeak {...p} jenis="SOAL_INDUKSI" /></section>
+    <section>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}><h3 style={{ margin: 0 }}>Rekap karyawan</h3>
+        <button type="button" className="btn light" onClick={() => unduhCsv('rekap-induksi.csv', ['NIK', 'Nama', 'Departemen', 'Materi dibaca', 'Jumlah materi', 'Nilai tertinggi', 'Status'], tampil.map(r => [r.nik, r.nama, r.dept, r.dibaca, r.jumlah, r.nilai ?? '', r.status]))}>Unduh CSV</button></div>
+      <div className="tr-scroll"><table className="ttable">
+        <thead><tr><th>NIK</th><th>Nama</th><th>Jabatan</th><th>Departemen</th><th>Materi dibaca</th><th>Nilai tertinggi</th><th>Status</th></tr></thead>
+        <tbody>{tampil.map(r => <tr key={r.id}><td>{r.nik}</td><td><strong>{r.nama}</strong></td><td>{getEmp(r.id).jabatan || '—'}</td><td>{r.dept}</td><td>{r.dibaca} / {r.jumlah}</td><td>{r.nilai == null ? '—' : `${r.nilai}%`}</td><td><Badge text={r.status} tone={r.status === 'LULUS' ? 'aktif' : 'nonaktif'} /></td></tr>)}</tbody>
+      </table>{!tampil.length && <Kosong>Tidak ada karyawan yang cocok.</Kosong>}</div>
+    </section>
+  </div>;
 }
 
 /* ---------- Laporan bulanan ---------- */
