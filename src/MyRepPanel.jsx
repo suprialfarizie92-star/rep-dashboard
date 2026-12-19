@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
 import { URUT_FTW, ambilSemua, barisLaporan, jumlahLaporan, rekapInduksi, sapTerlambat, susunTraining, tanggalWita } from './myRep.js';
 import { groupsOf } from './training.js';
+import { Foto } from './MyRepLanjutan.jsx';
 
 // Isi tab My REP yang punya tindakan. `k` = alat bersama dari MyRepHub:
 // { getEmp, match, canWrite, busyId, jalankan, fmtWaktu, Badge, unduhCsv, setTab }.
@@ -205,11 +206,12 @@ export const LABEL_LAYANAN = { OPEN: 'Baru', REQUESTED: 'Diminta', PROGRESS: 'Di
 const TONE_LAYANAN = { OPEN: 'open', REQUESTED: 'open', PROGRESS: 'progress', REJECTED: 'flagged', APPROVED: 'accepted' };
 export const layananTerbuka = r => ['OPEN', 'REQUESTED', 'PROGRESS'].includes(r.status);
 
-export function Layanan({ k, tickets, carpool, breakdown, feedbacks, muat }) {
+/** `sumber` = [[nama tabel, baris], ...]. Dipakai tab Permintaan & Masukan dan tab Transport. */
+export function Layanan({ k, sumber, feedbacks = [], muat }) {
   const [draf, setDraf] = useState({});
   const [semua, setSemua] = useState(false);
   const { getEmp, match, canWrite, busyId, jalankan, fmtWaktu, Badge } = k;
-  const baris = [['service_desk_tickets', tickets], ['car_pooling_orders', carpool], ['breakdown_reports', breakdown]]
+  const baris = sumber
     .flatMap(([t, rows]) => rows.map(r => ({ t, r, L: LAYANAN[t] })))
     .filter(({ r, L }) => (semua || layananTerbuka(r)) && match([L.nama, getEmp(r.employee_id).nama, L.isi(r), LABEL_LAYANAN[r.status]]))
     .sort((a, b) => new Date(b.r.created_at) - new Date(a.r.created_at));
@@ -231,7 +233,7 @@ export function Layanan({ k, tickets, carpool, breakdown, feedbacks, muat }) {
           const { t, r, L } = b, d = draf[r.id] || {};
           return <tr key={`${t}-${r.id}`}>
             <td>{fmtWaktu(r.created_at)}</td><td>{L.nama}</td><td><strong>{getEmp(r.employee_id).nama}</strong></td>
-            <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{L.isi(r)}</td>
+            <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{L.isi(r)}<Foto tabel={t} r={r} /></td>
             <td>{canWrite ? <select aria-label="Status" value={d.status ?? r.status} onChange={e => setDraf({ ...draf, [r.id]: { ...d, status: e.target.value } })}>{L.status.map(s => <option key={s} value={s}>{LABEL_LAYANAN[s]}</option>)}</select>
               : <Badge text={LABEL_LAYANAN[r.status] || r.status} tone={TONE_LAYANAN[r.status] || 'closed'} />}</td>
             <td style={{ whiteSpace: 'normal', minWidth: 200 }}>

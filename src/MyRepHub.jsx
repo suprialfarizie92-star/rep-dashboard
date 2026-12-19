@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
 import { tentukanShiftDanKode, jenisAbsen, absenPalsu, susunSinkron, petaJabatan, periodeSebelum, hariKerja, awalBulanWita, ambilSemua } from './myRep.js';
 import { AreaKaryawan, Ftw, Induksi, Ipeak, Laporan, Layanan, Meeting, Peringatan, PeranKaryawan, PutusanAbsen, Sap, layananTerbuka } from './MyRepPanel.jsx';
+import { KOLOM_BREAKDOWN, KOLOM_P2H, Kebijakan, Kepatuhan, P2h, RiwayatUnit, Transport } from './MyRepLanjutan.jsx';
 import { MOD_ABSENSI } from './absensi.js';
 
 const WITA_TZ = 'Asia/Makassar';
@@ -72,10 +73,14 @@ const pastikanTersimpan = ({ data, error }) => {
 const TABS = [
   ['peringatan', 'Peringatan'],
   ['absensi', 'Absensi'],
+  ['kepatuhan', 'Kepatuhan Harian'],
   ['devices', 'Perangkat HP'],
+  ['kebijakan', 'Kebijakan K3LH'],
   ['signing', 'Sosialisasi & TTD'],
   ['ftw', 'FTW'],
   ['p2h', 'P2H'],
+  ['unit', 'Riwayat Unit'],
+  ['transport', 'Transport'],
   ['sap', 'SAP / Hazard'],
   ['meeting', 'Meeting'],
   ['kesehatan', 'Kesehatan'],
@@ -141,13 +146,13 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
         supabase.from('signing_documents').select('*').order('created_at', { ascending: false }),
         ambilSemua(() => supabase.from('policy_acknowledgements').select('*').order('signed_at', { ascending: false }).order('id')),
         supabase.from('ftw_submissions').select('*').order('submitted_at', { ascending: false }).limit(300),
-        supabase.from('p2h_reports').select('*').order('created_at', { ascending: false }).limit(200),
+        supabase.from('p2h_reports').select(KOLOM_P2H).order('created_at', { ascending: false }).limit(200),
         supabase.from('sap_reports').select('id, employee_id, category, severity, location, description, immediate_action, pic_name, due_date, closeout_note, closed_at, status, submitted_at').order('submitted_at', { ascending: false }).limit(500),
         supabase.from('meetings').select('*').order('created_at', { ascending: false }).limit(100),
         ambilSemua(() => supabase.from('meeting_attendances').select('*').order('attended_at', { ascending: false }).order('id')),
         supabase.from('health_records').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('car_pooling_orders').select('*').order('created_at', { ascending: false }).limit(150),
-        supabase.from('breakdown_reports').select('*').order('created_at', { ascending: false }).limit(150),
+        supabase.from('breakdown_reports').select(KOLOM_BREAKDOWN).order('created_at', { ascending: false }).limit(150),
         supabase.from('service_desk_tickets').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('feedbacks').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.rpc('is_myrep_admin'),
@@ -401,9 +406,10 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
   const bukaTab = (id, kata = '') => { setTab(id); setCari(kata); if (id === 'absensi') setFilterTgl('semua'); };
   const k = { getEmp, match, canWrite, busyId, jalankan, fmtWaktu, Badge, unduhCsv, setTab: bukaTab, onRefresh };
   const alertBaru = alerts.filter(a => a.status !== 'SELESAI').length;
-  const permintaan = [...tickets, ...carpool, ...breakdown].filter(layananTerbuka).length;
+  const permintaan = tickets.filter(layananTerbuka).length;
+  const transport = [...carpool, ...breakdown].filter(layananTerbuka).length;
   const tidakFit = ftw.filter(r => r.fit_result === 'TIDAK FIT' && hariKerja(r.submitted_at) === hariIniWita).length;
-  const jumlahTab = { peringatan: alertBaru, desk: permintaan, devices: devices.filter(d => String(d.status).toLowerCase() === 'pending').length };
+  const jumlahTab = { peringatan: alertBaru, desk: permintaan, transport, devices: devices.filter(d => String(d.status).toLowerCase() === 'pending').length };
 
   const pendingDevices = devices.filter(d => String(d.status).toLowerCase() === 'pending').length;
   const fakeGpsCount = absensi.filter(r => r.is_mocked === true).length;
@@ -684,23 +690,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
               </div>
           )} />
         ) : tab === 'p2h' ? (
-          <div className="tr-scroll">
-            <table className="ttable">
-              <thead><tr><th>Waktu</th><th>Nama</th><th>Unit</th><th>Status</th><th>Catatan</th></tr></thead>
-              <tbody>
-                {p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_type, r.condition_status])).map(r => (
-                  <tr key={r.id}>
-                    <td>{fmtWaktu(r.created_at)}</td>
-                    <td><strong>{getEmp(r.employee_id).nama}</strong></td>
-                    <td>{[r.unit_code, r.unit_type].filter(Boolean).join(' • ') || '—'}</td>
-                    <td><Badge text={String(r.condition_status || '—').replace(/_/g, ' ')} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} /></td>
-                    <td>{r.notes || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!p2h.length && <div className="no-results">Belum ada laporan P2H.</div>}
-          </div>
+          <P2h k={k} p2h={p2h} />
         ) : tab === 'sap' ? (
           <Sap k={k} sap={sap} muat={muat} />
         ) : tab === 'meeting' ? (
@@ -721,7 +711,15 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
             </div>
           </div>
         ) : tab === 'desk' ? (
-          <Layanan k={k} tickets={tickets} carpool={carpool} breakdown={breakdown} feedbacks={feedbacks} muat={muat} />
+          <Layanan k={k} sumber={[['service_desk_tickets', tickets]]} feedbacks={feedbacks} muat={muat} />
+        ) : tab === 'transport' ? (
+          <Transport k={k} carpool={carpool} breakdown={breakdown} muat={muat} />
+        ) : tab === 'kebijakan' ? (
+          <Kebijakan k={k} acks={acks} employees={employees} />
+        ) : tab === 'kepatuhan' ? (
+          <Kepatuhan k={k} employees={employees} data={data} />
+        ) : tab === 'unit' ? (
+          <RiwayatUnit k={k} />
         ) : tab === 'induksi' ? (
           <Induksi k={k} materi={materi} hasil={hasilIpeak} data={data} employees={employees} muat={muat} />
         ) : tab === 'ipeak' ? (

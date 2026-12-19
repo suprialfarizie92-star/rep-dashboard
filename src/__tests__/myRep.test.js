@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { jenisAbsen, absenPalsu, sapTerlambat, susunTraining, rekapInduksi, jumlahLaporan, barisLaporan, hariKerja, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode } from '../myRep.js';
+import { jenisAbsen, absenPalsu, sapTerlambat, susunTraining, rekapInduksi, jumlahLaporan, barisLaporan, hariKerja, susunSinkron, awalBulanWita, periodeSebelum, petaJabatan, ambilSemua, tentukanShiftDanKode, kepatuhanHarian, kepatuhanDept, riwayatUnit } from '../myRep.js';
+import { barisRooster, bacaCfg, jadwalTerbit, simulasiGrup, susunOrang } from '../roosterData.js';
 import { bolehMasukWeb, pesanGagalMasuk } from '../aksesWeb.js';
 
 const matriks = [
@@ -120,5 +121,48 @@ describe('pengembangan My REP', () => {
     const h = (employee_id, material_id, score, passed) => ({ employee_id, material_id, score, passed });
     const r = rekapInduksi({ materi, employees, hasil: [h(1, 'a', 100, true), h(1, 'b', 100, true), h(1, 's', 60, false), h(1, 's', 80, true), h(2, 'a', 100, true), h(2, 'c', 100, true), h(3, 'r', 100, true)] });
     expect(r.map(x => [x.nama, x.dibaca, x.jumlah, x.nilai, x.status])).toEqual([['Budi', 1, 2, null, 'MEMBACA'], ['Cici', 0, 2, null, 'BELUM MULAI'], ['Ani', 2, 2, 80, 'LULUS']]);
+  });
+});
+
+describe('kepatuhan harian', () => {
+  const emp = [['e1', 'A1', 'Budi', 'PROD', 'Operator DT'], ['e2', 'A2', 'Siti', 'SHE', 'Admin SHE'], ['e3', 'A3', 'Andi', 'PROD', 'Driver Sarana'], ['e4', 'A4', 'Libur', 'PROD', 'Checker']];
+  const employees = emp.map(([id]) => ({ id, active: true })), cariKaryawan = id => { const e = emp.find(x => x[0] === id); return { nik: e[1], nama: e[2], dept: e[3], jabatan: e[4] }; };
+  const b = kepatuhanHarian({
+    employees, cariKaryawan, tanggal: '2026-12-10',
+    absensi: [{ employee_id: 'e1', kind: 'in', client_time: '2026-12-10T17:30:00Z' }, { employee_id: 'e2', kind: 'in', client_time: '2026-12-09T23:00:00Z' }, { employee_id: 'e4', kind: 'in', client_time: '2026-12-10T01:00:00Z', is_mocked: true }],
+    ftw: [{ employee_id: 'e1', fit_result: 'FIT', submitted_at: '2026-12-10T17:00:00Z' }, { employee_id: 'e2', fit_result: 'PANTAU', submitted_at: '2026-12-09T23:00:00Z' }],
+    p2h: [], matriks: [{ data: { Periode: '2026-12', AMODI: 'a3 ', 10: 'M' } }, { data: { Periode: '2026-12', AMODI: 'A4', 10: 'C' } }]
+  });
+  it('menghitung yang bekerja dari absen HP dan matriks, termasuk shift lewat tengah malam', () => {
+    expect(b.map(r => [r.nama, r.sumber, r.ftw, r.p2h, r.lengkap])).toEqual([['Andi', 'Matriks absensi', null, false, false], ['Budi', 'Absen HP', 'FIT', false, false], ['Siti', 'Absen HP', 'PANTAU', null, true]]);
+  });
+  it('merangkum per departemen dan total', () => {
+    expect(kepatuhanDept(b)).toEqual([{ dept: 'PROD', bekerja: 2, ftw: 1, wajib: 2, p2h: 0, lengkap: 0 }, { dept: 'SHE', bekerja: 1, ftw: 1, wajib: 0, p2h: 0, lengkap: 1 }, { dept: 'TOTAL', bekerja: 3, ftw: 2, wajib: 2, p2h: 0, lengkap: 1 }]);
+    expect(kepatuhanDept([])).toEqual([]);
+  });
+});
+
+describe('riwayat unit', () => {
+  it('menyatukan penulisan nomor unit dan mengurutkan yang paling sering rusak', () => {
+    const u = riwayatUnit({
+      p2h: [{ id: 1, unit_code: 'DT 01', unit_type: 'Dump Truck', hm_km: '100', condition_status: 'LAYAK', submitted_at: '2026-12-01' }, { id: 2, unit_code: 'dt-01', hm_km: '120', condition_status: 'PERLU_PERBAIKAN', submitted_at: '2026-12-03' }, { id: 3, unit_code: 'EX 9', condition_status: 'LAYAK', submitted_at: '2026-12-05' }],
+      breakdown: [{ id: 4, hull_no: 'DT01', status: 'OPEN', created_at: '2026-12-04' }, { id: 5, hull_no: ' ', status: 'OPEN', created_at: '2026-12-04' }]
+    });
+    expect(u.map(x => [x.key, x.jenis, x.p2h, x.temuan, x.rusak, x.terbuka, x.hm?.nilai])).toEqual([['DT01', 'Dump Truck', 2, 1, 1, 1, '120'], ['EX9', '', 1, 0, 0, 0, undefined]]);
+    expect(u[0].kejadian.map(x => x.r.id)).toEqual([4, 2, 1]);
+  });
+});
+
+describe('jadwal rooster untuk HP', () => {
+  const orang = (n, jabatan) => ({ module: 'Data_Karyawan', row_index: n, data: { AMODI: `A${n}`, Nama: `Orang ${n}`, Jabatan: jabatan } });
+  const data = [orang(1, 'Operator DT'), orang(2, 'Operator DT'), orang(3, 'Checker'), orang(4, 'Admin HR')];
+  it('sama dengan yang tampil di halaman Rooster, tiga bulan berturut-turut', () => {
+    const { dari, sampai, baris } = jadwalTerbit(data, 2026, 11);
+    expect([dari, sampai]).toEqual(['2026-12-01', '2027-02-28']);
+    expect(baris.map(b => b.nik).sort()).toEqual(['A1', 'A2', 'A3']);
+    baris.forEach(b => expect(b.kode).toHaveLength(31 + 31 + 28));
+    const rows = barisRooster(data), cfg = bacaCfg(rows), jan = simulasiGrup(susunOrang(data, 2027, 0, rows, cfg), 'DT', cfg, 2027, 0);
+    expect(jan.list).toHaveLength(2);
+    jan.list.forEach(p => expect(baris.find(b => b.nik === p.nik).kode.slice(31, 62)).toEqual(jan.res.codes[p.key]));
   });
 });

@@ -1,21 +1,18 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useKolomTetap } from './kolomTetap.js';
 import * as XLSX from 'xlsx';
 import Icon from './Icon.jsx';
-import { BULAN, buildLaporan } from './laporan.js';
+import { supabase } from './supabase.js';
+import { BULAN } from './laporan.js';
 import { FormModal, deleteRec, saveMany, saveRec } from './LaporanShe.jsx';
-import { DEFAULT_CFG, KETERANGAN, cutiRanges, groupFrom, isoToUtc, simulate, utcToIso } from './rooster.js';
+import { KETERANGAN, cutiRanges, isoToUtc, utcToIso } from './rooster.js';
+import { GRUP_JABATAN, bacaCfg, barisRooster, jadwalTerbit, natural, nk, simulasiGrup, susunOrang } from './roosterData.js';
 import { downloadRosterXlsx } from './roosterXlsx.js';
 import './dashboard.css';
 
 const MOD = 'Rooster';
 const HARI = ['Mgg', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const BG = { S1: '#FFFF00', S1L: '#FFF59D', S2: '#A6A6A6', S2L: '#D9D9D9', S3: '#00B0F0', C: '#00FF00', IND: '#FFC7CE', OFF: '#FFC000' };
-const GRUP_JABATAN = [['DT', 'Operator DT', /\bdt\b|dump ?truck/i], ['A2B', 'Operator A2B (Excavator, Dozer)', /a2b|excavator|dozer|doser/i], ['CHK', 'Checker', /checker/i], ['LAIN', 'Operator lain', /operator/i]];
-const grupOf = j => (GRUP_JABATAN.find(([, , re]) => re.test(String(j || ''))) || [null])[0];
-const nk = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const utc = d => (d instanceof Date && !Number.isNaN(d.getTime()) ? Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) : null);
-const natural = (a, b) => String(a).localeCompare(String(b), 'id', { numeric: true });
 const isoFromSerial = n => utcToIso(Math.round((n - 25569) * 86400000));
 const anyIso = v => { if (typeof v === 'number') return isoFromSerial(v); const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); if (m) return `${m[1]}-${m[2]}-${m[3]}`; const d = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(String(v || '')); return d ? `${d[3]}-${String(d[2]).padStart(2, '0')}-${String(d[1]).padStart(2, '0')}` : ''; };
 const NAMA_BLN = BULAN;
@@ -70,30 +67,15 @@ export default function Rooster({ data, loading, canWrite, onRefresh, onNotice }
   const [busy, setBusy] = useState('');
   const fileRef = useRef(null);
 
-  const rows = useMemo(() => data.filter(x => x.module === MOD).map(x => ({ row_index: x.row_index, ...(x.data || {}) })), [data]);
-  const cfg = useMemo(() => { const r = rows.find(x => x.Jenis === 'config') || {}; const n = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v !== undefined ? Number(v) : d); return { min: n(r.Min, DEFAULT_CFG.min), kerja: n(r.Kerja, DEFAULT_CFG.kerja), cuti: n(r.Cuti, DEFAULT_CFG.cuti), ind: n(r.Ind, DEFAULT_CFG.ind), s1: n(r.S1, DEFAULT_CFG.s1), start: r.Start || DEFAULT_CFG.start, ref: r.Ref || '2026-12-01' }; }, [rows]);
-  const recs = useMemo(() => new Map(rows.filter(x => x.Jenis === 'orang').map(x => [x.Key, x])), [rows]);
-
-  const emps = useMemo(() => buildLaporan(data, year, month).aktif.filter(e => grupOf(e.jabatan)), [data, year, month]);
-  const persons = useMemo(() => emps.map(e => {
-    const key = nk(e.nama); const r = recs.get(key) || {};
-    return { key, nama: e.nama, jabatan: e.jabatan, grp: grupOf(e.jabatan), unit: r.Unit || '', shift: r.Shift || '', ref: r.Ref || cfg.ref, skip: r.Skip === 'Tidak', plans: Array.isArray(r.Plans) ? r.Plans : [], rec: r, from: utc(e.masuk) };
-  }), [emps, recs, cfg.ref]);
+  const rows = useMemo(() => barisRooster(data), [data]);
+  const cfg = useMemo(() => bacaCfg(rows), [rows]);
+  const persons = useMemo(() => susunOrang(data, year, month, rows, cfg), [data, year, month, rows, cfg]);
   const counts = useMemo(() => Object.fromEntries(GRUP_JABATAN.map(([k]) => [k, persons.filter(p => p.grp === k && !p.skip).length])), [persons]);
   const groups = GRUP_JABATAN.filter(([k]) => counts[k] > 0);
   const gActive = counts[grp] > 0 ? grp : (groups[0] || [])[0];
   const label = (GRUP_JABATAN.find(([k]) => k === gActive) || [0, 'Operator'])[1];
 
-  const fromT = Date.UTC(year, month, 1); const toT = Date.UTC(year, month + 1, 0);
-  const sim = useMemo(() => {
-    const list = persons.filter(p => p.grp === gActive && !p.skip).sort((a, b) => (a.unit === 'SPARE') - (b.unit === 'SPARE') || natural(a.unit || '~', b.unit || '~') || a.nama.localeCompare(b.nama));
-    const ppl = list.map((p, i) => ({
-      key: p.key, g: p.shift ? groupFrom(['S1', 'S2', 'S3'].indexOf(p.shift), isoToUtc(p.ref) ?? fromT) : i % 3, from: p.from && p.from > fromT ? p.from : null, to: null,
-      plans: p.plans.map(x => ({ a: isoToUtc(x.a), b: isoToUtc(x.b), i: isoToUtc(x.i) })).filter(x => Number.isFinite(x.a) && Number.isFinite(x.b))
-    }));
-    const res = simulate(ppl, cfg, fromT, toT, 120);
-    return { list, res };
-  }, [persons, gActive, cfg, fromT, toT]);
+  const sim = useMemo(() => simulasiGrup(persons, gActive, cfg, year, month), [persons, gActive, cfg, year, month]);
 
   const units = useMemo(() => {
     const m = new Map();
@@ -140,6 +122,24 @@ export default function Rooster({ data, loading, canWrite, onRefresh, onNotice }
     } catch (e) { onNotice?.(`Gagal membuat Excel: ${e.message}`); } finally { setBusy(''); }
   };
 
+  // Jadwal yang dilihat karyawan di HP: bulan berjalan dan dua bulan berikutnya, semua kelompok jabatan sekaligus.
+  const [terbit, setTerbit] = useState(null);
+  const bacaTerbit = () => supabase.from('myrep_rooster').select('diterbitkan_at').order('diterbitkan_at', { ascending: false }).limit(1).then(r => setTerbit(r.data?.[0]?.diterbitkan_at || null));
+  useEffect(() => { bacaTerbit(); }, []);
+  const terbitkan = async () => {
+    const { dari, sampai, baris } = jadwalTerbit(data, now.getFullYear(), now.getMonth());
+    if (!baris.length) { onNotice?.('Belum ada operator atau checker aktif untuk dijadwalkan.'); return; }
+    if (!window.confirm(`Terbitkan jadwal ${baris.length} orang untuk ${dtxt(isoToUtc(dari))} sampai ${dtxt(isoToUtc(sampai))} ke aplikasi My REP?\n\nSemua kelompok jabatan ikut terbit. Karyawan yang jadwalnya berubah mendapat notifikasi.`)) return;
+    setBusy('Menerbitkan jadwal...');
+    try {
+      const { data: h, error } = await supabase.rpc('terbitkan_rooster', { p_dari: dari, p_sampai: sampai, p_baris: baris });
+      if (error) throw error;
+      const lewat = h.tidak_cocok || [];
+      onNotice?.(`Jadwal ${h.orang} orang terbit di HP, ${h.berubah} orang diberi tahu karena jadwalnya berubah.${lewat.length ? ` ${lewat.length} orang belum punya akun My REP: ${lewat.slice(0, 5).join(', ')}${lewat.length > 5 ? ', ...' : ''}.` : ''}`);
+      await bacaTerbit();
+    } catch (e) { onNotice?.(`Jadwal gagal diterbitkan: ${e.message}`); } finally { setBusy(''); }
+  };
+
   const years = Array.from({ length: 6 }, (_, i) => now.getFullYear() - 1 + i);
   const cellBox = { minWidth: 27, width: 27, height: 22, textAlign: 'center', fontSize: 10, padding: 0, border: '1px solid rgba(128,128,128,.35)', color: '#111' };
   const hd = (t, i) => { const d = new Date(res.days[i]).getUTCDay(); return <th key={i} style={{ ...cellBox, background: d === 5 ? 'rgba(255,192,0,.25)' : undefined, color: 'inherit', fontWeight: 600 }}><div style={{ fontSize: 9, opacity: .75 }}>{HARI[d]}</div>{new Date(t).getUTCDate()}</th>; };
@@ -152,11 +152,13 @@ export default function Rooster({ data, loading, canWrite, onRefresh, onNotice }
         <div>
           <h1>Rooster</h1>
           <p className="subtle">Jadwal kerja operator dan checker per unit: S1, S2, S3 bergilir tiap minggu (Sabtu sampai Jumat), cuti per {cfg.kerja} hari kerja, minimal {cfg.min} orang per shift.</p>
+          <p className="subtle">{terbit ? `Jadwal di HP terakhir diterbitkan ${new Date(terbit).toLocaleString('id-ID', { timeZone: 'Asia/Makassar', dateStyle: 'medium', timeStyle: 'short' })} WITA. Terbitkan lagi setelah mengubah rooster.` : 'Jadwal belum diterbitkan ke aplikasi HP.'}</p>
         </div>
         <div className="dash-filters">
           <label>Bulan<select value={month} onChange={e => setMonth(Number(e.target.value))}>{NAMA_BLN.map((n, i) => <option key={n} value={i}>{n}</option>)}</select></label>
           <label>Tahun<select value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
           <button type="button" className="btn primary" disabled={Boolean(busy) || !sim.list.length} onClick={unduh}><Icon name="download" size={15} /> Unduh Excel</button>
+          {canWrite && <button type="button" className="btn light" disabled={Boolean(busy) || !persons.length} onClick={terbitkan}>Terbitkan ke HP</button>}
         </div>
       </div>
 

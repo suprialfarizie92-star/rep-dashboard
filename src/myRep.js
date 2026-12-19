@@ -228,3 +228,69 @@ export function rekapInduksi({ materi, hasil, employees }) {
 export const jumlahLaporan = baris => baris.reduce((t, b) => { Object.entries(b).forEach(([k, v]) => { if (k !== 'dept') t[k] = (t[k] || 0) + Number(v || 0); }); return t; }, { dept: 'TOTAL' });
 const persen = (a, b) => (Number(b) ? `${(Number(a) / Number(b) * 100).toFixed(1).replace('.', ',')}%` : '—');
 export const barisLaporan = b => ({ ...b, atr: persen(b.atr_hadir, b.atr_total), ftwPct: persen(b.hari_ftw, b.hari_hadir), p2hPct: persen(b.hari_p2h, b.hari_unit), pelaporPct: persen(b.pelapor_sap, b.karyawan), sapPct: persen(b.sap_selesai, b.sap) });
+
+/* ---------- Kepatuhan harian ---------- */
+/** P2H diwajibkan untuk operator dan driver, sama dengan hitungan laporan bulanan. */
+export const wajibP2h = jabatan => /operator|driver/i.test(String(jabatan || ''));
+export const normUnit = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Siapa yang bekerja pada `tanggal` (absen masuk di HP, atau W/M di matriks absensi) dan apakah FTW / P2H-nya sudah diisi.
+ * @returns {{id,nik,nama,dept,jabatan,sumber,ftw:string|null,p2h:boolean|null,lengkap:boolean}[]} yang belum lengkap di atas
+ */
+export function kepatuhanHarian({ employees, absensi, ftw, p2h, matriks, tanggal, cariKaryawan }) {
+  const periode = tanggal.slice(0, 7), hari = String(Number(tanggal.slice(8)));
+  const padaHari = (rows, waktu) => rows.filter(r => hariKerja(waktu(r)) === tanggal);
+  const masuk = new Set(padaHari(absensi, r => r.client_time || r.created_at).filter(r => jenisAbsen(r) === 'in' && !absenPalsu(r)).map(r => r.employee_id));
+  const hasilFtw = new Map();
+  padaHari(ftw, r => r.submitted_at).sort((a, b) => new Date(a.submitted_at) - new Date(b.submitted_at)).forEach(r => hasilFtw.set(r.employee_id, r.fit_result || 'TERISI'));
+  const sudahP2h = new Set(padaHari(p2h, r => r.submitted_at || r.created_at).map(r => r.employee_id));
+  const nikMatriks = new Set(matriks.filter(x => x.data?.Periode === periode && /^(W|M)$/i.test(String(x.data?.[hari] ?? '').trim())).map(x => String(x.data.AMODI ?? '').trim().toLowerCase()).filter(Boolean));
+  return employees.filter(e => e.active !== false).map(e => {
+    const { jabatan, dept, nama, nik } = cariKaryawan(e.id);
+    const sumber = masuk.has(e.id) ? 'Absen HP' : nikMatriks.has(String(nik).trim().toLowerCase()) ? 'Matriks absensi' : '';
+    const f = hasilFtw.get(e.id) || null, p = wajibP2h(jabatan) ? sudahP2h.has(e.id) : null;
+    return { id: e.id, nik, nama, dept, jabatan, sumber, ftw: f, p2h: p, lengkap: Boolean(f) && p !== false };
+  }).filter(r => r.sumber).sort((a, b) => a.lengkap - b.lengkap || String(a.dept).localeCompare(String(b.dept)) || String(a.nama).localeCompare(String(b.nama)));
+}
+
+/** Ringkasan kepatuhan per departemen, yang paling rendah di atas, diakhiri TOTAL. */
+export function kepatuhanDept(baris) {
+  const per = new Map(), kosong = dept => ({ dept, bekerja: 0, ftw: 0, wajib: 0, p2h: 0, lengkap: 0 }), total = kosong('TOTAL');
+  baris.forEach(r => {
+    if (!per.has(r.dept)) per.set(r.dept, kosong(r.dept));
+    [per.get(r.dept), total].forEach(t => { t.bekerja += 1; t.ftw += r.ftw ? 1 : 0; t.wajib += r.p2h === null ? 0 : 1; t.p2h += r.p2h ? 1 : 0; t.lengkap += r.lengkap ? 1 : 0; });
+  });
+  return baris.length ? [...[...per.values()].sort((a, b) => a.lengkap / a.bekerja - b.lengkap / b.bekerja || String(a.dept).localeCompare(String(b.dept))), total] : [];
+}
+export const persenDari = persen;
+
+/* ---------- Riwayat per unit ---------- */
+/** Gabungkan P2H dan breakdown per nomor unit. Unit yang paling sering rusak di atas. */
+export function riwayatUnit({ p2h, breakdown }) {
+  const per = new Map();
+  const ambil = (kode, jenis) => {
+    const key = normUnit(kode);
+    if (!key) return null;
+    if (!per.has(key)) per.set(key, { key, unit: String(kode).trim().toUpperCase(), jenis: '', p2h: 0, temuan: 0, rusak: 0, terbuka: 0, hm: null, terakhir: '', kejadian: [] });
+    const u = per.get(key);
+    if (!u.jenis && jenis) u.jenis = jenis;
+    return u;
+  };
+  const catat = (u, x) => { u.kejadian.push(x); if (x.waktu > u.terakhir) u.terakhir = x.waktu; };
+  p2h.forEach(r => {
+    const u = ambil(r.unit_code, r.unit_type); if (!u) return;
+    const buruk = String(r.condition_status).toUpperCase() !== 'LAYAK', waktu = r.submitted_at || r.created_at;
+    u.p2h += 1; u.temuan += buruk ? 1 : 0;
+    if (r.hm_km && (!u.hm || waktu > u.hm.waktu)) u.hm = { nilai: r.hm_km, waktu };
+    catat(u, { tabel: 'p2h_reports', jenis: 'P2H', buruk, waktu, r });
+  });
+  breakdown.forEach(r => {
+    const u = ambil(r.hull_no, r.unit_type); if (!u) return;
+    const terbuka = ['OPEN', 'PROGRESS'].includes(r.status);
+    u.rusak += 1; u.terbuka += terbuka ? 1 : 0;
+    catat(u, { tabel: 'breakdown_reports', jenis: 'Breakdown', buruk: true, terbuka, waktu: r.created_at, r });
+  });
+  per.forEach(u => u.kejadian.sort((a, b) => String(b.waktu).localeCompare(String(a.waktu))));
+  return [...per.values()].sort((a, b) => b.rusak - a.rusak || b.temuan - a.temuan || String(b.terakhir).localeCompare(String(a.terakhir)));
+}

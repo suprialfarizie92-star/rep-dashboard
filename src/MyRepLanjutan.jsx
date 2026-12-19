@@ -1,0 +1,181 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { supabase } from './supabase.js';
+import { ambilSemua, hariKerja, kepatuhanDept, kepatuhanHarian, persenDari, riwayatUnit } from './myRep.js';
+import { LABEL_LAYANAN, Layanan } from './MyRepPanel.jsx';
+
+// Tab My REP: Transport, Kebijakan K3LH, P2H, Kepatuhan, dan Riwayat Unit. `k` = alat bersama dari MyRepHub.
+export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto';
+export const KOLOM_BREAKDOWN = 'id, employee_id, hull_no, plate_no, unit_type, supplier, odometer, location, breakdown_date, breakdown_time, damage_desc, status, reply, handled_by_name, handled_at, created_at, ada_foto';
+const Kosong = ({ children }) => <div className="no-results">{children}</div>;
+const Muat = () => <div className="loading-state"><div className="spinner" />Memuat data...</div>;
+const Pilihan = ({ nama, isi, nilai, ubah }) => <div className="seg-tabs" role="group" aria-label={nama} style={{ flexWrap: 'wrap' }}>{isi.map(([v, l]) => <button key={v} type="button" aria-pressed={nilai === v} onClick={() => ubah(v)}>{l}</button>)}</div>;
+const Bar = ({ children }) => <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>{children}</div>;
+
+/** Foto berukuran besar, jadi baru diambil dari database saat tombolnya ditekan. */
+export function Foto({ tabel, r }) {
+  const [f, setF] = useState(null);
+  if (!r.ada_foto) return null;
+  const buka = async () => {
+    if (f) { setF(null); return; }
+    setF({ memuat: true });
+    const { data, error } = await supabase.from(tabel).select('photo').eq('id', r.id).maybeSingle();
+    setF(/^data:image\//i.test(data?.photo || '') ? { src: data.photo } : { galat: error?.message || 'foto tidak ditemukan' });
+  };
+  return <div style={{ marginTop: 4 }}>
+    <button type="button" className="btn light" aria-expanded={Boolean(f)} onClick={buka}>{f ? 'Tutup foto' : 'Lihat foto'}</button>
+    {f?.memuat && <div className="subtle">Memuat foto...</div>}
+    {f?.galat && <div style={{ color: 'var(--alert)' }}>Foto gagal dimuat: {f.galat}</div>}
+    {f?.src && <img src={f.src} alt="Foto kerusakan" style={{ display: 'block', marginTop: 6, maxWidth: 320, maxHeight: 280, borderRadius: 10 }} />}
+  </div>;
+}
+
+/* ---------- Transport ---------- */
+export function Transport({ k, carpool, breakdown, muat }) {
+  const [jenis, setJenis] = useState('');
+  const { getEmp, fmtWaktu, unduhCsv } = k;
+  const buka = rows => rows.filter(r => ['OPEN', 'REQUESTED', 'PROGRESS'].includes(r.status)).length;
+  const nama = r => { const e = getEmp(r.employee_id); return [e.nik, e.nama, e.dept]; };
+  const tutup = r => [LABEL_LAYANAN[r.status] || r.status, r.reply, r.handled_by_name];
+  return <>
+    <Bar>
+      <Pilihan nama="Jenis transport" nilai={jenis} ubah={setJenis} isi={[['', `Semua (${buka(carpool) + buka(breakdown)} menunggu)`], ['breakdown_reports', `Breakdown (${buka(breakdown)})`], ['car_pooling_orders', `Car Pooling (${buka(carpool)})`]]} />
+      {jenis !== 'car_pooling_orders' && <button type="button" className="btn light" disabled={!breakdown.length} onClick={() => unduhCsv('breakdown-myrep.csv', ['Waktu', 'NIK', 'Pelapor', 'Departemen', 'No lambung', 'Plat', 'Jenis unit', 'Pemilik', 'Odometer', 'Lokasi', 'Tanggal', 'Jam', 'Kerusakan', 'Status', 'Balasan', 'Ditangani'],
+        breakdown.map(r => [fmtWaktu(r.created_at), ...nama(r), r.hull_no, r.plate_no, r.unit_type, r.supplier, r.odometer, r.location, r.breakdown_date, r.breakdown_time, r.damage_desc, ...tutup(r)]))}>Unduh CSV Breakdown</button>}
+      {jenis !== 'breakdown_reports' && <button type="button" className="btn light" disabled={!carpool.length} onClick={() => unduhCsv('car-pooling-myrep.csv', ['Waktu', 'NIK', 'Pemesan', 'Departemen', 'Tanggal', 'Mulai', 'Selesai', 'Jemput', 'Tujuan', 'Penumpang', 'Jenis', 'Kegiatan', 'Status', 'Balasan', 'Ditangani'],
+        carpool.map(r => [fmtWaktu(r.created_at), ...nama(r), r.order_date, r.start_time, r.end_time, r.pickup_location, r.destination, r.passengers, r.order_type, r.activity, ...tutup(r)]))}>Unduh CSV Car Pooling</button>}
+    </Bar>
+    <Layanan k={k} muat={muat} sumber={[['breakdown_reports', breakdown], ['car_pooling_orders', carpool]].filter(([t]) => !jenis || t === jenis)} />
+  </>;
+}
+
+/* ---------- Kebijakan K3LH dan Komitmen Karyawan ---------- */
+const KEBIJAKAN = [['K3LH_2026_V1', 'Kebijakan K3LH'], ['PAKTA_INTEGRITAS_2026', 'Komitmen Karyawan']];
+export function Kebijakan({ k, acks, employees }) {
+  const [kode, setKode] = useState(KEBIJAKAN[0][0]);
+  const [saring, setSaring] = useState('');
+  const { getEmp, match, fmtWaktu, Badge, unduhCsv } = k;
+  const semua = useMemo(() => {
+    const ttd = new Map(acks.filter(a => a.policy_code === kode).map(a => [a.employee_id, a.signed_at]));
+    return employees.filter(e => e.active !== false).map(e => ({ id: e.id, waktu: ttd.get(e.id) || '' })).sort((a, b) => Boolean(a.waktu) - Boolean(b.waktu));
+  }, [acks, employees, kode]);
+  const sudah = semua.filter(r => r.waktu).length, judul = KEBIJAKAN.find(x => x[0] === kode)[1];
+  const tampil = semua.filter(r => { const e = getEmp(r.id); return (!saring || (saring === 'sudah') === Boolean(r.waktu)) && match([e.nama, e.nik, e.dept, e.jabatan]); });
+  return <>
+    <Bar>
+      <Pilihan nama="Dokumen" nilai={kode} ubah={setKode} isi={KEBIJAKAN} />
+      <Pilihan nama="Status tanda tangan" nilai={saring} ubah={setSaring} isi={[['', `Semua (${semua.length})`], ['belum', `Belum (${semua.length - sudah})`], ['sudah', `Sudah (${sudah})`]]} />
+      <button type="button" className="btn light" onClick={() => unduhCsv(`rekap-${judul.toLowerCase().replace(/\s+/g, '-')}.csv`, ['NIK', 'Nama', 'Jabatan', 'Departemen', 'Status', 'Waktu tanda tangan'], tampil.map(r => { const e = getEmp(r.id); return [e.nik, e.nama, e.jabatan, e.dept, r.waktu ? 'SUDAH' : 'BELUM', r.waktu ? fmtWaktu(r.waktu) : '']; }))}>Unduh CSV</button>
+    </Bar>
+    <p className="subtle" style={{ margin: '0 0 10px' }}>{judul} sudah ditandatangani {sudah} dari {semua.length} karyawan aktif ({persenDari(sudah, semua.length)}).</p>
+    <div className="tr-scroll"><table className="ttable">
+      <thead><tr><th>NIK</th><th>Nama</th><th>Jabatan</th><th>Departemen</th><th>Status</th><th>Waktu tanda tangan</th></tr></thead>
+      <tbody>{tampil.map(r => { const e = getEmp(r.id); return <tr key={r.id}><td>{e.nik}</td><td><strong>{e.nama}</strong></td><td>{e.jabatan || '—'}</td><td>{e.dept}</td><td><Badge text={r.waktu ? 'SUDAH' : 'BELUM'} tone={r.waktu ? 'accepted' : 'pending'} /></td><td>{r.waktu ? fmtWaktu(r.waktu) : '—'}</td></tr>; })}</tbody>
+    </table>{!tampil.length && <Kosong>Tidak ada karyawan yang cocok.</Kosong>}</div>
+  </>;
+}
+
+/* ---------- P2H ---------- */
+const rapi = s => String(s || '—').replace(/_/g, ' ');
+export function P2h({ k, p2h }) {
+  const { getEmp, match, fmtWaktu, Badge, setTab } = k;
+  const tampil = p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_type, r.condition_status]));
+  return <div className="tr-scroll"><table className="ttable">
+    <thead><tr><th>Waktu</th><th>Nama</th><th>Unit</th><th>HM / KM</th><th>Status</th><th>Catatan</th></tr></thead>
+    <tbody>{tampil.map(r => <tr key={r.id}>
+      <td>{fmtWaktu(r.created_at)}</td><td><strong>{getEmp(r.employee_id).nama}</strong></td>
+      <td>{[r.unit_code, r.unit_type].filter(Boolean).join(' • ') || '—'}{r.unit_code && <><br /><button type="button" className="btn light" onClick={() => setTab('unit', r.unit_code)}>Riwayat</button></>}</td>
+      <td>{r.hm_km || '—'}</td>
+      <td><Badge text={rapi(r.condition_status)} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} /></td>
+      <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{r.notes || '—'}<Foto tabel="p2h_reports" r={r} /></td>
+    </tr>)}</tbody>
+  </table>{!tampil.length && <Kosong>Belum ada laporan P2H.</Kosong>}</div>;
+}
+
+/* ---------- Kepatuhan harian ---------- */
+export function Kepatuhan({ k, employees, data }) {
+  const [tanggal, setTanggal] = useState(() => hariKerja(new Date().toISOString()));
+  const [isi, setIsi] = useState(null);
+  const [galat, setGalat] = useState('');
+  const [semua, setSemua] = useState(false);
+  const { getEmp, match, Badge, unduhCsv } = k;
+  useEffect(() => {
+    let batal = false;
+    setIsi(null); setGalat('');
+    if (!tanggal) return undefined;
+    const dari = new Date(`${tanggal}T04:00:00+08:00`).getTime(), iso = h => new Date(dari + h * 36e5).toISOString();
+    // Hari kerja 04.00 sampai 04.00 WITA. Absen yang tersimpan saat tanpa sinyal bisa baru terkirim beberapa hari kemudian.
+    const q = (t, kolom, waktu, sampai) => ambilSemua(() => supabase.from(t).select(kolom).gte(waktu, iso(0)).lt(waktu, iso(sampai)).order(waktu).order('id'));
+    Promise.all([q('attendance_events', 'id, employee_id, kind, event_type, client_time, created_at, status, is_mocked, review_status', 'created_at', 192), q('ftw_submissions', 'id, employee_id, fit_result, submitted_at', 'submitted_at', 24), q('p2h_reports', 'id, employee_id, submitted_at', 'submitted_at', 24)])
+      .then(h => { if (batal) return; const e = h.find(x => x.error); if (e) setGalat(e.error.message); else setIsi({ absensi: h[0].data, ftw: h[1].data, p2h: h[2].data }); });
+    return () => { batal = true; };
+  }, [tanggal]);
+  const matriks = useMemo(() => data.filter(x => x.module === 'Data_Absensi'), [data]);
+  const baris = isi ? kepatuhanHarian({ ...isi, employees, matriks, tanggal, cariKaryawan: getEmp }) : [];
+  const dept = kepatuhanDept(baris), kurang = baris.filter(r => !r.lengkap).length;
+  const tampil = baris.filter(r => (semua || !r.lengkap) && match([r.nama, r.nik, r.dept, r.jabatan]));
+  const ket = r => [!r.ftw && 'FTW', r.p2h === false && 'P2H'].filter(Boolean).join(' dan ');
+  return <>
+    <Bar>
+      <input type="date" aria-label="Tanggal kerja" value={tanggal} max={hariKerja(new Date().toISOString())} onChange={e => setTanggal(e.target.value)} />
+      <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={semua} onChange={e => setSemua(e.target.checked)} /> Tampilkan yang sudah lengkap</label>
+      <button type="button" className="btn light" disabled={!tampil.length} onClick={() => unduhCsv(`kepatuhan-${tanggal}.csv`, ['Tanggal', 'NIK', 'Nama', 'Jabatan', 'Departemen', 'Sumber hadir', 'FTW', 'P2H', 'Belum diisi'], tampil.map(r => [tanggal, r.nik, r.nama, r.jabatan, r.dept, r.sumber, r.ftw || 'BELUM', r.p2h === null ? 'TIDAK WAJIB' : r.p2h ? 'SUDAH' : 'BELUM', ket(r)]))}>Unduh CSV</button>
+    </Bar>
+    <p className="subtle" style={{ margin: '0 0 10px' }}>Dihitung bekerja bila absen masuk di HP, atau berkode W/M di menu Absensi &amp; ATR. P2H diwajibkan untuk operator dan driver. Hari kerja mulai 04.00 WITA.</p>
+    {galat ? <Kosong>Data gagal dimuat: {galat}</Kosong> : !isi ? (tanggal ? <Muat /> : <Kosong>Pilih tanggal.</Kosong>) : !baris.length ? <Kosong>Belum ada karyawan yang tercatat bekerja pada tanggal ini.</Kosong> : <>
+      <div className="tr-scroll"><table className="ttable">
+        <thead><tr><th>Departemen</th><th>Bekerja</th><th>FTW terisi</th><th>P2H terisi</th><th>Lengkap</th></tr></thead>
+        <tbody>{dept.map(d => <tr key={d.dept} style={d.dept === 'TOTAL' ? { fontWeight: 700 } : undefined}><td>{d.dept}</td><td>{d.bekerja}</td><td>{d.ftw} / {d.bekerja} ({persenDari(d.ftw, d.bekerja)})</td><td>{d.wajib ? `${d.p2h} / ${d.wajib} (${persenDari(d.p2h, d.wajib)})` : '—'}</td><td>{persenDari(d.lengkap, d.bekerja)}</td></tr>)}</tbody>
+      </table></div>
+      <h3 style={{ margin: '16px 0 8px' }}>{kurang ? `${kurang} orang belum lengkap` : 'Semua sudah lengkap'}</h3>
+      <div className="tr-scroll"><table className="ttable">
+        <thead><tr><th>NIK</th><th>Nama</th><th>Jabatan</th><th>Departemen</th><th>Hadir dari</th><th>FTW</th><th>P2H</th></tr></thead>
+        <tbody>{tampil.map(r => <tr key={r.id}><td>{r.nik}</td><td><strong>{r.nama}</strong></td><td>{r.jabatan || '—'}</td><td>{r.dept}</td><td>{r.sumber}</td>
+          <td><Badge text={r.ftw || 'BELUM'} tone={!r.ftw || r.ftw === 'TIDAK FIT' ? 'flagged' : r.ftw === 'PANTAU' ? 'pending' : 'accepted'} /></td>
+          <td>{r.p2h === null ? <span className="subtle">Tidak wajib</span> : <Badge text={r.p2h ? 'SUDAH' : 'BELUM'} tone={r.p2h ? 'accepted' : 'flagged'} />}</td></tr>)}</tbody>
+      </table>{!tampil.length && <Kosong>Tidak ada yang perlu ditampilkan.</Kosong>}</div>
+    </>}
+  </>;
+}
+
+/* ---------- Riwayat unit ---------- */
+export function RiwayatUnit({ k }) {
+  const [hari, setHari] = useState(90);
+  const [isi, setIsi] = useState(null);
+  const [galat, setGalat] = useState('');
+  const [buka, setBuka] = useState('');
+  const { getEmp, match, fmtWaktu, Badge, unduhCsv } = k;
+  useEffect(() => {
+    let batal = false;
+    setIsi(null); setGalat('');
+    const sejak = new Date(Date.now() - hari * 864e5).toISOString();
+    const q = (t, kolom) => ambilSemua(() => supabase.from(t).select(kolom).gte('created_at', sejak).order('created_at', { ascending: false }).order('id'));
+    Promise.all([q('p2h_reports', KOLOM_P2H), q('breakdown_reports', KOLOM_BREAKDOWN)])
+      .then(([p, b]) => { if (batal) return; const e = p.error || b.error; if (e) setGalat(e.message); else setIsi(riwayatUnit({ p2h: p.data, breakdown: b.data })); });
+    return () => { batal = true; };
+  }, [hari]);
+  const tampil = (isi || []).filter(u => match([u.unit, u.key, u.jenis]));
+  const uraian = x => (x.tabel === 'p2h_reports' ? x.r.notes || '—' : `${x.r.location}: ${x.r.damage_desc}`);
+  return <>
+    <Bar>
+      <Pilihan nama="Rentang waktu" nilai={hari} ubah={setHari} isi={[[30, '30 hari'], [90, '90 hari'], [365, '1 tahun']]} />
+      <button type="button" className="btn light" disabled={!tampil.length} onClick={() => unduhCsv(`riwayat-unit-${hari}-hari.csv`, ['Unit', 'Jenis', 'Breakdown', 'Belum selesai', 'P2H', 'P2H ada temuan', 'HM/KM terakhir', 'Kejadian terakhir'], tampil.map(u => [u.unit, u.jenis, u.rusak, u.terbuka, u.p2h, u.temuan, u.hm?.nilai, fmtWaktu(u.terakhir)]))}>Unduh CSV</button>
+    </Bar>
+    <p className="subtle" style={{ margin: '0 0 10px' }}>Dari laporan P2H dan Breakdown di aplikasi HP. Unit yang paling sering rusak ada di atas.</p>
+    {galat ? <Kosong>Riwayat gagal dimuat: {galat}</Kosong> : !isi ? <Muat /> : <div className="tr-scroll"><table className="ttable">
+      <thead><tr><th>Unit</th><th>Jenis</th><th>Breakdown</th><th>P2H</th><th>HM / KM terakhir</th><th>Kejadian terakhir</th><th>Rincian</th></tr></thead>
+      <tbody>{tampil.map(u => <React.Fragment key={u.key}><tr>
+        <td><strong>{u.unit}</strong></td><td>{u.jenis || '—'}</td>
+        <td>{u.rusak}{u.terbuka > 0 && <> <Badge text={`${u.terbuka} belum selesai`} tone="flagged" /></>}</td>
+        <td>{u.p2h}{u.temuan > 0 && <> <Badge text={`${u.temuan} ada temuan`} tone="pending" /></>}</td>
+        <td>{u.hm ? <>{u.hm.nilai}<br /><span className="subtle">{fmtWaktu(u.hm.waktu)}</span></> : '—'}</td><td>{fmtWaktu(u.terakhir)}</td>
+        <td><button type="button" className="btn light" aria-expanded={buka === u.key} onClick={() => setBuka(buka === u.key ? '' : u.key)}>{buka === u.key ? 'Tutup' : `Lihat (${u.kejadian.length})`}</button></td>
+      </tr>{buka === u.key && <tr><td colSpan={7} style={{ whiteSpace: 'normal' }}><table className="ttable">
+        <thead><tr><th>Waktu</th><th>Jenis</th><th>Pelapor</th><th>HM / KM</th><th>Status</th><th>Uraian</th></tr></thead>
+        <tbody>{u.kejadian.slice(0, 100).map(x => <tr key={`${x.tabel}-${x.r.id}`}>
+          <td>{fmtWaktu(x.waktu)}</td><td>{x.jenis}</td><td>{getEmp(x.r.employee_id).nama}</td><td>{x.r.hm_km || x.r.odometer || '—'}</td>
+          <td><Badge text={x.tabel === 'p2h_reports' ? rapi(x.r.condition_status) : LABEL_LAYANAN[x.r.status] || x.r.status} tone={x.terbuka || (x.tabel === 'p2h_reports' && x.buruk) ? 'flagged' : 'accepted'} /></td>
+          <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{uraian(x)}<Foto tabel={x.tabel} r={x.r} /></td></tr>)}</tbody>
+      </table>{u.kejadian.length > 100 && <p className="subtle">Menampilkan 100 kejadian terbaru.</p>}</td></tr>}</React.Fragment>)}</tbody>
+    </table>{!tampil.length && <Kosong>Belum ada laporan unit pada rentang ini.</Kosong>}</div>}
+  </>;
+}
