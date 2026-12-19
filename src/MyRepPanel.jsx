@@ -240,6 +240,7 @@ export function Layanan({ k, sumber, feedbacks = [], muat }) {
             <td style={{ whiteSpace: 'normal', minWidth: 200 }}>
               {canWrite ? <textarea rows={2} maxLength={600} style={{ width: '100%' }} aria-label="Balasan" value={d.reply ?? r.reply ?? ''} onChange={e => setDraf({ ...draf, [r.id]: { ...d, reply: e.target.value } })} placeholder={L.balasan || 'Balasan untuk karyawan'} /> : r.reply || '—'}
               {r.handled_by_name && <div className="subtle">oleh {r.handled_by_name}, {fmtWaktu(r.handled_at)}</div>}
+              <Foto tabel={t} r={r} perbaikan />
             </td>
             {canWrite && <td><button type="button" className="btn primary" disabled={busyId === r.id || !draf[r.id]} onClick={() => kirim(b)}>Simpan</button></td>}
           </tr>;

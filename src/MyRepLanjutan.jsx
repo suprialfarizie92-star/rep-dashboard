@@ -4,28 +4,29 @@ import { ambilSemua, hariKerja, kepatuhanDept, kepatuhanHarian, persenDari, riwa
 import { LABEL_LAYANAN, Layanan } from './MyRepPanel.jsx';
 
 // Tab My REP: Transport, Kebijakan K3LH, P2H, Kepatuhan, dan Riwayat Unit. `k` = alat bersama dari MyRepHub.
-export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto, status, reply, handled_by_name, handled_at';
-export const KOLOM_BREAKDOWN = 'id, employee_id, hull_no, plate_no, unit_type, supplier, odometer, location, breakdown_date, breakdown_time, damage_desc, status, reply, handled_by_name, handled_at, created_at, ada_foto';
+export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto, status, reply, handled_by_name, handled_at, ada_foto_perbaikan';
+export const KOLOM_BREAKDOWN = 'id, employee_id, hull_no, plate_no, unit_type, supplier, odometer, location, breakdown_date, breakdown_time, damage_desc, status, reply, handled_by_name, handled_at, created_at, ada_foto, ada_foto_perbaikan';
 const Kosong = ({ children }) => <div className="no-results">{children}</div>;
 const Muat = () => <div className="loading-state"><div className="spinner" />Memuat data...</div>;
 const Pilihan = ({ nama, isi, nilai, ubah }) => <div className="seg-tabs" role="group" aria-label={nama} style={{ flexWrap: 'wrap' }}>{isi.map(([v, l]) => <button key={v} type="button" aria-pressed={nilai === v} onClick={() => ubah(v)}>{l}</button>)}</div>;
 const Bar = ({ children }) => <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>{children}</div>;
 
 /** Foto berukuran besar, jadi baru diambil dari database saat tombolnya ditekan. */
-export function Foto({ tabel, r }) {
+export function Foto({ tabel, r, perbaikan = false }) {
   const [f, setF] = useState(null);
-  if (!r.ada_foto) return null;
+  const kolom = perbaikan ? 'repair_photo' : 'photo', nama = perbaikan ? 'foto sesudah perbaikan' : 'foto';
+  if (!(perbaikan ? r.ada_foto_perbaikan : r.ada_foto)) return null;
   const buka = async () => {
     if (f) { setF(null); return; }
     setF({ memuat: true });
-    const { data, error } = await supabase.from(tabel).select('photo').eq('id', r.id).maybeSingle();
-    setF(/^data:image\//i.test(data?.photo || '') ? { src: data.photo } : { galat: error?.message || 'foto tidak ditemukan' });
+    const { data, error } = await supabase.from(tabel).select(kolom).eq('id', r.id).maybeSingle();
+    setF(/^data:image\//i.test(data?.[kolom] || '') ? { src: data[kolom] } : { galat: error?.message || 'foto tidak ditemukan' });
   };
   return <div style={{ marginTop: 4 }}>
-    <button type="button" className="btn light" aria-expanded={Boolean(f)} onClick={buka}>{f ? 'Tutup foto' : 'Lihat foto'}</button>
+    <button type="button" className="btn light" aria-expanded={Boolean(f)} onClick={buka}>{f ? 'Tutup' : 'Lihat'} {nama}</button>
     {f?.memuat && <div className="subtle">Memuat foto...</div>}
     {f?.galat && <div style={{ color: 'var(--alert)' }}>Foto gagal dimuat: {f.galat}</div>}
-    {f?.src && <img src={f.src} alt="Foto kerusakan" style={{ display: 'block', marginTop: 6, maxWidth: 320, maxHeight: 280, borderRadius: 10 }} />}
+    {f?.src && <img src={f.src} alt={perbaikan ? 'Foto sesudah perbaikan' : 'Foto kerusakan'} style={{ display: 'block', marginTop: 6, maxWidth: 320, maxHeight: 280, borderRadius: 10 }} />}
   </div>;
 }
 
@@ -44,6 +45,7 @@ export function Transport({ k, carpool, breakdown, muat }) {
       {jenis !== 'breakdown_reports' && <button type="button" className="btn light" disabled={!carpool.length} onClick={() => unduhCsv('car-pooling-myrep.csv', ['Waktu', 'NIK', 'Pemesan', 'Departemen', 'Tanggal', 'Mulai', 'Selesai', 'Jemput', 'Tujuan', 'Penumpang', 'Jenis', 'Kegiatan', 'Status', 'Balasan', 'Ditangani'],
         carpool.map(r => [fmtWaktu(r.created_at), ...nama(r), r.order_date, r.start_time, r.end_time, r.pickup_location, r.destination, r.passengers, r.order_type, r.activity, ...tutup(r)]))}>Unduh CSV Car Pooling</button>}
     </Bar>
+    {jenis !== 'car_pooling_orders' && <p className="subtle" style={{ margin: '0 0 10px' }}>Breakdown juga tampil di HP tim Plant (menu Perbaikan Unit). Statusnya bisa diperbarui dari sana, dan pelapor langsung diberi tahu.</p>}
     <Layanan k={k} muat={muat} sumber={[['breakdown_reports', breakdown], ['car_pooling_orders', carpool]].filter(([t]) => !jenis || t === jenis)} />
   </>;
 }
@@ -124,7 +126,7 @@ export function P2h({ k, p2h, muat }) {
       <td>{r.hm_km || '—'}</td>
       <td><Badge text={rapi(r.condition_status)} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} /></td>
       <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{r.notes || '—'}<Foto tabel="p2h_reports" r={r} /></td>
-      <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{r.status ? <><Badge text={LABEL_LAYANAN[r.status]} tone={r.status === 'CLOSED' ? 'accepted' : r.status === 'OPEN' ? 'flagged' : 'pending'} />{r.reply && <div>{r.reply}</div>}{r.handled_by_name && <div className="subtle">oleh {r.handled_by_name}, {fmtWaktu(r.handled_at)}</div>}</> : '—'}</td>
+      <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{r.status ? <><Badge text={LABEL_LAYANAN[r.status]} tone={r.status === 'CLOSED' ? 'accepted' : r.status === 'OPEN' ? 'flagged' : 'pending'} />{r.reply && <div>{r.reply}</div>}{r.handled_by_name && <div className="subtle">oleh {r.handled_by_name}, {fmtWaktu(r.handled_at)}</div>}<Foto tabel="p2h_reports" r={r} perbaikan /></> : '—'}</td>
     </tr>)}</tbody>
   </table>{!tampil.length && <Kosong>Belum ada laporan P2H.</Kosong>}</div></>;
 }
@@ -212,7 +214,7 @@ export function RiwayatUnit({ k }) {
         <tbody>{u.kejadian.slice(0, 100).map(x => <tr key={`${x.tabel}-${x.r.id}`}>
           <td>{fmtWaktu(x.waktu)}</td><td>{x.jenis}</td><td>{getEmp(x.r.employee_id).nama}</td><td>{x.r.hm_km || x.r.odometer || '—'}</td>
           <td><Badge text={x.tabel === 'p2h_reports' ? rapi(x.r.condition_status) : LABEL_LAYANAN[x.r.status] || x.r.status} tone={x.terbuka || (x.tabel === 'p2h_reports' && x.buruk) ? 'flagged' : 'accepted'} /></td>
-          <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{uraian(x)}<Foto tabel={x.tabel} r={x.r} /></td></tr>)}</tbody>
+          <td style={{ whiteSpace: 'normal', minWidth: 220 }}>{uraian(x)}{x.r.reply && <div className="subtle">Perbaikan: {x.r.reply}</div>}<Foto tabel={x.tabel} r={x.r} /><Foto tabel={x.tabel} r={x.r} perbaikan /></td></tr>)}</tbody>
       </table>{u.kejadian.length > 100 && <p className="subtle">Menampilkan 100 kejadian terbaru.</p>}</td></tr>}</React.Fragment>)}</tbody>
     </table>{!tampil.length && <Kosong>Belum ada laporan unit pada rentang ini.</Kosong>}</div>}
   </>;
