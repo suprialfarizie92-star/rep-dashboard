@@ -9,15 +9,15 @@ const iso = v => { const d = toDate(v); return d ? isoOf(d) : ''; };
 const keBase64 = file => new Promise((ok, gagal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => gagal(new Error('Berkas tidak bisa dibaca.')); r.readAsDataURL(file); });
 const unduh = (blob, nama) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
 
-const JENIS = [['PKWT', 'PKWT'], ['PKWTT', 'PKWTT'], ['', 'Tidak dibuat']];
-let pilihanTerakhir = {}; // { id: 'PKWT' | 'PKWTT' }; tetap ada bila jendela tertutup, hilang saat halaman dimuat ulang
+const JENIS = [['PKWT', 'PKWT'], ['PKWTT', 'PKWTT'], ['TIDAK', 'Tidak dibuat']]; // tanpa pilihan = belum dipilih
+let pilihanTerakhir = {}; // { id: 'PKWT' | 'PKWTT' | 'TIDAK' }; tetap ada bila jendela tertutup, hilang saat halaman dimuat ulang
 
 /** karyawan: baris Data_Karyawan aktif. segera: id yang kontraknya segera berakhir.
- *  Langkah 1: pilih per orang PKWT, PKWTT, atau tidak dibuat. Langkah 2: periksa isian lalu unduh. */
+ *  Langkah 1: pilih per orang; yang sudah dipilih pindah ke tab pilihannya. Langkah 2: periksa isian lalu unduh. */
 export default function SuratKontrak({ karyawan, segera, onClose }) {
   const [tpl, setTpl] = useState(null); const [gagal, setGagal] = useState(''); // tpl: { PKWT: {nama_berkas, diubah_at}, ... }
   const [atur, setAtur] = useState({});
-  const [langkah, setLangkah] = useState(1); const [jenis, setJenis] = useState('PKWT'); const [tglSurat, setTglSurat] = useState(isoOf(today())); const [lama, setLama] = useState(6);
+  const [langkah, setLangkah] = useState(1); const [tab, setTab] = useState(''); const [jenis, setJenis] = useState('PKWT'); const [tglSurat, setTglSurat] = useState(isoOf(today())); const [lama, setLama] = useState(6);
   const [nomor, setNomor] = useState(''); const [gaji, setGaji] = useState('');
   const [pilih, setPilih] = useState(pilihanTerakhir); const [tambahan, setTambahan] = useState(() => Object.keys(pilihanTerakhir).filter(id => !segera.includes(id))); const [ubah, setUbah] = useState({}); // isian yang diganti sendiri, per karyawan
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [info, setInfo] = useState('');
@@ -54,6 +54,7 @@ export default function SuratKontrak({ karyawan, segera, onClose }) {
   const set = (id, k) => e => { const v = e.target.value; setUbah(s => ({ ...s, [id]: { ...s[id], [k]: v } })); };
   const jumlah = j => surat.filter(x => x.jenis === j).length;
   const tentukan = (ids, j) => { setErr(''); setPilih(p => { const n = { ...p }; ids.forEach(id => { if (j) n[id] = j; else delete n[id]; }); return n; }); };
+  const isiTab = k => daftar.filter(o => (pilih[o.id] || '') === k), terlihat = isiTab(tab);
   const belumAda = ['PKWT', 'PKWTT'].filter(j => jumlah(j) && tpl && !tpl[j]);
   const lanjut = () => {
     setErr(''); setInfo('');
@@ -103,24 +104,24 @@ export default function SuratKontrak({ karyawan, segera, onClose }) {
 
   const teks = (x, k, lebar) => <input className="sk-in" style={{ width: lebar }} value={x[k] ?? ''} onChange={set(x.id, k)} aria-label={`${k} ${x.nama}`} />;
   const satu = langkah === 1, tampil = surat.filter(x => x.jenis === jenis);
-  return <Shell title={satu ? 'Buat surat kontrak: pilih jenis surat' : 'Buat surat kontrak: periksa isian'} sub={satu ? 'Tentukan untuk setiap karyawan: PKWT (diperpanjang), PKWTT (menjadi karyawan tetap), atau tidak dibuatkan surat.' : 'Surat Word terisi otomatis dari data karyawan. Tanggal kontrak di dashboard tidak berubah dari sini; setelah ditandatangani, catat lewat Perpanjang.'}
+  return <Shell title={satu ? 'Buat surat kontrak: pilih jenis surat' : 'Buat surat kontrak: periksa isian'} sub={satu ? 'Tentukan untuk setiap karyawan: PKWT (diperpanjang), PKWTT (menjadi karyawan tetap), atau tidak dibuatkan surat. Nama yang sudah dipilih pindah ke tabnya masing-masing.' : 'Surat Word terisi otomatis dari data karyawan. Tanggal kontrak di dashboard tidak berubah dari sini; setelah ditandatangani, catat lewat Perpanjang.'}
     onClose={onClose} onSubmit={satu ? lanjut : buat} busy={Boolean(busy)} err={err} lebar={1180} saveLabel={busy || (satu ? `Lanjut (${surat.length} surat)` : `Unduh ${surat.length} surat`)} noSave={!satu && (!tpl || belumAda.length > 0)}
     left={!satu && <button type="button" className="ud-cancel" disabled={Boolean(busy)} onClick={() => { setErr(''); setInfo(''); setLangkah(1); }}>Kembali ke pilihan</button>}>
     {gagal && <div className="ud-err" role="alert">Template, nomor terakhir, dan gaji gagal dimuat ({gagal}). Periksa internet, lalu <button type="button" className="linkbtn" style={{ textDecoration: 'underline' }} onClick={muat}>coba lagi</button>.</div>}
     {satu ? <>
       <div className="ud-tools">
-        <select className="dash-select" value="" aria-label="Tambah karyawan" onChange={e => e.target.value && setTambahan(t => [...t, e.target.value])}><option value="">Tambah karyawan lain...</option>{orang.filter(o => !daftar.includes(o)).map(o => <option key={o.id} value={o.id}>{o.nama} ({o.jab || o.id})</option>)}</select>
-        <button type="button" className="btn light mini" onClick={() => tentukan(daftar.filter(o => !pilih[o.id]).map(o => o.id), 'PKWT')}>Yang belum dipilih jadi PKWT</button>
-        <button type="button" className="btn light mini" onClick={() => setPilih({})}>Kosongkan</button>
-        <span className="count" role="status">PKWT {jumlah('PKWT')}, PKWTT {jumlah('PKWTT')}, tidak dibuat {daftar.length - surat.length}</span>
+        <select className="dash-select" value="" aria-label="Tambah karyawan" onChange={e => { const id = e.target.value; if (id) { setTambahan(t => [...t, id]); setTab(''); } }}><option value="">Tambah karyawan lain...</option>{orang.filter(o => !daftar.includes(o)).map(o => <option key={o.id} value={o.id}>{o.nama} ({o.jab || o.id})</option>)}</select>
+        <div className="seg-tabs" role="group" aria-label="Tampilkan karyawan">{[['', 'Belum dipilih'], ...JENIS].map(([k, l]) => <button type="button" key={l} aria-pressed={tab === k} onClick={() => setTab(k)}>{l} ({isiTab(k).length})</button>)}</div>
+        {terlihat.length > 1 && (tab ? <button type="button" className="btn light mini" onClick={() => tentukan(terlihat.map(o => o.id), '')}>Kembalikan semua</button>
+          : JENIS.slice(0, 2).map(([k]) => <button type="button" key={k} className="btn light mini" onClick={() => tentukan(terlihat.map(o => o.id), k)}>Semua sisanya jadi {k}</button>))}
       </div>
       <div className="tr-scroll">
         <table className="ttable"><thead><tr><th>Nama</th><th>Jabatan</th><th>Mulai kerja</th><th>Kontrak berakhir</th><th>Surat yang dibuat</th></tr></thead>
-          <tbody>{daftar.map(o => <tr key={o.id}>
+          <tbody>{terlihat.map(o => <tr key={o.id}>
             <td><div className="lic-name"><strong>{o.nama}</strong><small>{o.id}</small></div></td><td>{o.jab || '—'}</td><td>{tglPanjang(o.masuk) || '—'}</td><td>{tglPanjang(o.akhirLama) || '—'}</td>
-            <td><div className="seg-tabs" role="group" aria-label={`Surat untuk ${o.nama}`}>{JENIS.map(([k, l]) => <button type="button" key={l} aria-pressed={(pilih[o.id] || '') === k} onClick={() => tentukan([o.id], k)}>{l}</button>)}</div></td>
+            <td><div className="seg-tabs" role="group" aria-label={`Surat untuk ${o.nama}`}>{JENIS.map(([k, l]) => <button type="button" key={l} aria-pressed={tab === k} onClick={() => tentukan([o.id], k)}>{l}</button>)}{tab && <button type="button" onClick={() => tentukan([o.id], '')}>Kembalikan</button>}</div></td>
           </tr>)}</tbody></table>
-        {!daftar.length && <div className="no-results">Tidak ada kontrak yang segera berakhir. Tambahkan karyawan lewat pilihan di atas.</div>}
+        {!terlihat.length && <div className="no-results">{tab ? 'Belum ada nama di sini.' : daftar.length ? 'Semua karyawan sudah dipilih. Klik Lanjut.' : 'Tidak ada kontrak yang segera berakhir. Tambahkan karyawan lewat pilihan di atas.'}</div>}
       </div>
     </> : <>
       {belumAda.length > 0 && <p className="ud-note"><b>Template {belumAda.join(' dan ')} belum diunggah.</b> Pilih berkasnya di bagian Template surat di bawah.</p>}
