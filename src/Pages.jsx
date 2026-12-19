@@ -7,7 +7,7 @@ import { DAY, avg, daysLeft, fmt, isLicense, norm, num, toDate, today, val, year
 import AtrUpdate from './AtrUpdate.jsx';
 import { teksNode, useTabelPintar } from './TabelPintar.jsx';
 import UnitDates from './UnitDates.jsx';
-import { KompetensiDialog, KontrakDialog, KontrakMassalDialog, KebutuhanDialog, PicaDialog, RiwayatDialog, useFlash } from './QuickDialogs.jsx';
+import { KompetensiDialog, KontrakDialog, KontrakMassalDialog, KebutuhanDialog, PicaDialog, RiwayatDialog, Shell, useFlash } from './QuickDialogs.jsx';
 import './dashboard.css';
 import './pages.css';
 
@@ -322,6 +322,23 @@ function TurnoverPage({ data, loading, onRefresh, onInput }) {
 }
 
 /* ============ KONTRAK ============ */
+/** Nama di balik angka rekap per bulan. Jabatan dan departemen dilengkapi dari data karyawan bila kosong di Data_Kontrak. */
+function DaftarKontrak({ judul, baris, data, onClose }) {
+  const rows = useMemo(() => {
+    const idOf = r => norm(val(r, 'AMODI', 'NRP'));
+    const orang = new Map([...rowsOf(data, 'Data_Resign'), ...rowsOf(data, 'Data_Karyawan')].filter(idOf).map(r => [idOf(r), r]));
+    const tgl = v => { const d = toDate(v); return d ? fd(d) : String(v ?? '') || '—'; };
+    return baris.map((r, i) => {
+      const o = orang.get(idOf(r)) || {};
+      return { k: i, nama: val(r, 'Nama', 'NAMA') || val(o, 'Nama', 'NAMA'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'Jabatan') || val(o, 'Jabatan'), dept: val(r, 'Departemen', 'Department') || val(o, 'Departemen', 'Department'),
+        awal: tgl(val(r, 'Awal Kontrak')), akhir: tgl(val(r, 'Akhir Kontrak')), ket: val(r, 'Keterangan') };
+    }).sort((a, b) => String(a.nama ?? '').localeCompare(String(b.nama ?? ''), 'id'));
+  }, [baris, data]);
+  return <Shell title={judul} sub={`${rows.length} catatan kontrak`} onClose={onClose} wide noSave>
+    <Tbl rows={rows} cols={[{ h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Departemen', r: x => x.dept || '—' }, { h: 'Awal kontrak', r: x => x.awal }, { h: 'Akhir kontrak', r: x => x.akhir }, { h: 'Keterangan', r: x => x.ket || '—' }]} />
+  </Shell>;
+}
+
 function KontrakPage({ data, loading, onRefresh, onOpen }) {
   const [win, setWin] = useState(30); const [yr, setYr] = useState(String(today().getFullYear()));
   const K = useMemo(() => {
@@ -331,20 +348,22 @@ function KontrakPage({ data, loading, onRefresh, onOpen }) {
     const thn = kon.filter(r => yearOf(val(r, 'Awal Kontrak')) === y);
     const bln = BLN.map((b, m) => {
       const a = thn.filter(r => toDate(val(r, 'Awal Kontrak')).getMonth() === m);
-      return { k: m, b: `${b} ${y}`, total: a.length, baru: a.filter(r => /baru/i.test(ket(r))).length, pj: a.filter(r => /perpanjang/i.test(ket(r))).length, tetap: a.filter(r => /pkwtt|tetap|permanen/i.test(ket(r))).length,
-        akhir: kon.filter(r => { const d = toDate(val(r, 'Akhir Kontrak')); return d && d.getFullYear() === y && d.getMonth() === m; }).length };
+      return { k: m, b: `${b} ${y}`, total: a, baru: a.filter(r => /baru/i.test(ket(r))), pj: a.filter(r => /perpanjang/i.test(ket(r))), tetap: a.filter(r => /pkwtt|tetap|permanen/i.test(ket(r))),
+        akhir: kon.filter(r => { const d = toDate(val(r, 'Akhir Kontrak')); return d && d.getFullYear() === y && d.getMonth() === m; }) };
     });
     const soon = rowsOf(data, 'Data_Karyawan').filter(r => !val(r, 'Tanggal Resign') && daysLeft(val(r, 'Akhir Kontrak'), t) !== null).map((r, i) => ({
       k: i, ri: r.__ri, nama: val(r, 'Nama', 'NAMA'), id: val(r, 'AMODI', 'NRP'), jab: val(r, 'Jabatan'), dept: val(r, 'Departemen'), akhir: toDate(val(r, 'Akhir Kontrak')), left: daysLeft(val(r, 'Akhir Kontrak'), t)
     })).filter(x => x.left <= win).sort(cmpLeft);
     const years = [...new Set([...kon.map(r => yearOf(val(r, 'Awal Kontrak'))), today().getFullYear()].filter(Boolean))].sort((a, b) => b - a);
-    return { thn, bln, soon, years, baru: bln.reduce((s, x) => s + x.baru, 0), pj: bln.reduce((s, x) => s + x.pj, 0), tetap: bln.reduce((s, x) => s + x.tetap, 0), akhir: bln.reduce((s, x) => s + x.akhir, 0) };
+    const jml = k => bln.reduce((s, x) => s + x[k].length, 0);
+    return { thn, bln, soon, years, baru: jml('baru'), pj: jml('pj'), tetap: jml('tetap'), akhir: jml('akhir') };
   }, [data, yr, win]);
-  const [dlg, setDlg] = useState(null); const [massal, setMassal] = useState(false); const [flash, setFlash] = useFlash();
+  const [dlg, setDlg] = useState(null); const [massal, setMassal] = useState(false); const [daftar, setDaftar] = useState(null); const [flash, setFlash] = useFlash();
   const edit = x => (x.ri !== undefined ? setDlg(x) : onOpen('Data_Karyawan', RAW('kontrak', r => String(val(r, 'AMODI', 'NRP') ?? '') === String(x.id ?? ''), `Kontrak • ${x.nama || x.id}`)));
   return <Wrap loading={loading} data={data}>
     {flash}
     {dlg && <KontrakDialog x={dlg} data={data} onClose={() => setDlg(null)} onSaved={m => { setDlg(null); setFlash(m); onRefresh && onRefresh(); }} />}
+    {daftar && <DaftarKontrak {...daftar} data={data} onClose={() => setDaftar(null)} />}
     {massal && <KontrakMassalDialog daftar={K.soon} data={data} onClose={() => setMassal(false)} onSaved={m => { setMassal(false); setFlash(m); onRefresh && onRefresh(); }} />}
     <Head title="Kontrak" sub="Rekap penandatanganan kontrak per bulan: karyawan baru, perpanjangan, dan yang menjadi PKWTT."><WinSel win={win} setWin={setWin} /><Refresh onRefresh={onRefresh} /></Head>
     <Cards items={[{ v: fmt(K.thn.length, 0), l: `Kontrak ditandatangani ${yr}`, t: 'blue' }, { v: fmt(K.baru, 0), l: 'Karyawan baru', t: 'green' }, { v: fmt(K.pj, 0), l: 'Perpanjangan', t: 'amber' }, { v: fmt(K.tetap, 0), l: 'Menjadi PKWTT', t: 'violet' }, { v: fmt(K.akhir, 0), l: `Kontrak berakhir di ${yr}`, t: 'gray' }, { v: fmt(K.soon.length, 0), l: `Berakhir ≤ ${win} hari (termasuk lewat)`, t: 'red' }]} />
@@ -353,8 +372,10 @@ function KontrakPage({ data, loading, onRefresh, onOpen }) {
       <Tbl limit0={10} rows={K.soon} onRow={edit} empty="Tidak ada kontrak yang segera berakhir." cols={[{ h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Departemen', r: x => x.dept || '—' }, { h: 'Akhir kontrak', r: x => fd(x.akhir) },
         { h: 'Sisa', r: x => <Bdg s={stOf(x.left, win)} text={x.left < 0 ? `Lewat ${-x.left} hari` : `${x.left} hari`} /> }, { h: '', r: () => <span className="muted-cell">Perpanjang / PKWTT</span> }]} />
     </Panel>
-    <Panel title={`Per bulan, ${yr}`} sub="Dihitung dari tanggal awal kontrak (tanda tangan).">
-      <Tbl limit0={12} rows={K.bln} cols={[{ h: 'Bulan', r: m => <strong>{m.b}</strong> }, { h: 'Total TTD', num: 1, r: m => m.total }, { h: 'Baru', num: 1, r: m => m.baru }, { h: 'Perpanjangan', num: 1, r: m => m.pj }, { h: 'Menjadi PKWTT', num: 1, r: m => m.tetap }, { h: 'Kontrak berakhir', num: 1, r: m => m.akhir }]} />
+    <Panel title={`Per bulan, ${yr}`} sub="Dihitung dari tanggal awal kontrak (tanda tangan). Klik angkanya untuk melihat nama karyawan.">
+      <Tbl limit0={12} rows={K.bln} cols={[{ h: 'Bulan', r: m => <strong>{m.b}</strong> }, ...[['Total TTD', 'total'], ['Baru', 'baru'], ['Perpanjangan', 'pj'], ['Menjadi PKWTT', 'tetap'], ['Kontrak berakhir', 'akhir']].map(([h, k]) => ({
+        h, num: 1, r: m => (m[k].length ? <button type="button" className="linkbtn angka-link" title={`Lihat ${m[k].length} nama: ${h}, ${m.b}`} onClick={() => setDaftar({ judul: `${h}, ${m.b}`, baris: m[k] })}>{m[k].length}</button> : 0)
+      }))]} />
     </Panel>
   </Wrap>;
 }

@@ -29,4 +29,6 @@
 .profil-box { border:1px solid var(--line); border-radius:10px; padding:14px; background:var(--surface); }
 .profil-box .dsub { margin:0 0 2px; }
 .profil-box .subtle { margin:0 0 10px; font-size:.6875rem; }
-
+.ttable .angka-link { display:inline-block; min-width:28px; padding:4px 6px; margin:-4px -6px; text-align:right; font-weight:600; text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line); cursor:pointer; }
+.ttable .angka-link:hover { text-decoration-color:currentColor; }
+.ud-modal .tr-scroll { max-height:calc(92vh - 230px) !important; }

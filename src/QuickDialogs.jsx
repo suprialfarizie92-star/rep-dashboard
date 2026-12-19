@@ -55,7 +55,7 @@ export function useFlash() {
   return [msg ? <div className="lic-done" role="status">{msg}</div> : null, setMsg];
 }
 
-function Shell({ title, sub, onClose, onSubmit, busy, err, saveLabel = 'Simpan perubahan', wide, left, children, noSave }) {
+export function Shell({ title, sub, onClose, onSubmit, busy, err, saveLabel = 'Simpan perubahan', wide, left, children, noSave }) {
   useEffect(() => { const h = e => { if (e.key === 'Escape' && !busy) onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [busy, onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
