@@ -19,7 +19,7 @@ const simpan = async q => {
 const panggil = async (nama, isi) => { const { data, error } = await supabase.rpc(nama, isi); if (error) throw error; return data; };
 
 /* ---------- Peringatan ---------- */
-const TAB_SUMBER = { ABSEN: 'absensi', FTW: 'ftw', P2H: 'p2h', SAP: 'sap' };
+const TAB_SUMBER = { KESEHATAN: 'kesehatan', ABSEN: 'absensi', FTW: 'ftw', P2H: 'p2h', 'P2H A': 'p2h', SAP: 'sap' };
 export function Peringatan({ k, alerts, muat }) {
   const [semua, setSemua] = useState(false);
   const [draf, setDraf] = useState({});
@@ -31,6 +31,12 @@ export function Peringatan({ k, alerts, muat }) {
     if (status === 'SELESAI' && !catatan) { jalankan(a.id, async () => { throw new Error('Isi dulu tindak lanjutnya sebelum ditandai selesai.'); }); return; }
     jalankan(a.id, async () => { await simpan(supabase.from('myrep_alerts').update({ status, tindak_lanjut: catatan || null }).eq('id', a.id)); await muat(); }, 'Tindak lanjut tersimpan.');
   };
+  // Temuan P2H kode A: pengawas menentukan unit stop atau tetap operasi, alasannya wajib.
+  const arahan = (a, operasi) => jalankan(a.id, async () => {
+    const { error } = await supabase.rpc('p2h_putuskan', { p_id: a.source_id, p_operasi: operasi, p_alasan: (draf[a.id] ?? a.tindak_lanjut ?? '').trim() });
+    if (error) throw error;
+    await muat();
+  }, operasi ? 'Arahan TETAP OPERASI terkirim ke pelapor.' : 'Arahan STOP terkirim ke pelapor.');
   return <>
     <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginBottom: 10, fontSize: 13 }}>
       <input type="checkbox" checked={semua} onChange={e => setSemua(e.target.checked)} /> Tampilkan yang sudah selesai
@@ -54,6 +60,9 @@ export function Peringatan({ k, alerts, muat }) {
             </td>
             {canWrite && <td style={{ whiteSpace: 'nowrap' }}>{a.jenis === 'ABSEN' && a.status !== 'SELESAI'
               ? <button type="button" className="btn primary" onClick={() => k.setTab('absensi', 'perlu persetujuan')}>Putuskan</button>
+              : a.jenis === 'P2H A' && a.status !== 'SELESAI' ? <>
+                <button type="button" className="btn light" disabled={busyId === a.id} onClick={() => arahan(a, false)}>Stop</button>{' '}
+                <button type="button" className="btn primary" disabled={busyId === a.id} onClick={() => arahan(a, true)}>Tetap operasi</button></>
               : a.status !== 'SELESAI' && <>
                 <button type="button" className="btn light" disabled={busyId === a.id} onClick={() => ubah(a, 'DIPROSES')}>Proses</button>{' '}
                 <button type="button" className="btn primary" disabled={busyId === a.id} onClick={() => ubah(a, 'SELESAI')}>Selesai</button></>}
@@ -196,18 +205,17 @@ export function Sap({ k, sap, muat }) {
   </>;
 }
 
-/* ---------- Service Desk, Car Pooling, Breakdown, temuan P2H ---------- */
+/* ---------- Service Desk, Breakdown, temuan P2H ---------- */
 const LAYANAN = {
   p2h_reports: { nama: 'P2H', status: ['OPEN', 'PROGRESS', 'CLOSED'], balasan: 'Perbaikan yang dilakukan', isi: r => `${r.unit_code}${r.unit_type ? ` (${r.unit_type})` : ''}${r.hm_km ? `, HM/KM ${r.hm_km}` : ''}: ${r.notes || '—'}` },
   service_desk_tickets: { nama: 'Service Desk', status: ['OPEN', 'PROGRESS', 'CLOSED'], isi: r => `${r.category ? `[${r.category}] ` : ''}${r.subject}: ${r.description}` },
-  car_pooling_orders: { nama: 'Car Pooling', status: ['REQUESTED', 'APPROVED', 'REJECTED', 'DONE'], isi: r => `${r.order_date} ${r.start_time}${r.end_time ? `–${r.end_time}` : ''}: ${r.pickup_location} → ${r.destination}, ${r.passengers} orang (${r.order_type})${r.activity ? `, ${r.activity}` : ''}` },
   breakdown_reports: { nama: 'Breakdown', status: ['OPEN', 'PROGRESS', 'CLOSED'], isi: r => `${r.hull_no}${r.unit_type ? ` (${r.unit_type})` : ''} di ${r.location}, ${r.breakdown_date} ${r.breakdown_time}: ${r.damage_desc}` }
 };
 export const LABEL_LAYANAN = { OPEN: 'Baru', REQUESTED: 'Diminta', PROGRESS: 'Diproses', CLOSED: 'Selesai', APPROVED: 'Disetujui', REJECTED: 'Ditolak', DONE: 'Selesai' };
 const TONE_LAYANAN = { OPEN: 'open', REQUESTED: 'open', PROGRESS: 'progress', REJECTED: 'flagged', APPROVED: 'accepted' };
 export const layananTerbuka = r => ['OPEN', 'REQUESTED', 'PROGRESS'].includes(r.status);
 
-/** `sumber` = [[nama tabel, baris], ...]. Dipakai tab Permintaan & Masukan dan tab Transport. */
+/** `sumber` = [[nama tabel, baris], ...]. Dipakai tab Permintaan & Masukan dan tab Breakdown Unit. */
 export function Layanan({ k, sumber, feedbacks = [], muat }) {
   const [draf, setDraf] = useState({});
   const [semua, setSemua] = useState(false);

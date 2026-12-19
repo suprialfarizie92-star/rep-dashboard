@@ -34,3 +34,10 @@
 .ud-modal .tr-scroll { max-height:calc(92vh - 230px) !important; }
 .sk-in { height:34px; padding:0 8px; font:inherit; font-size:.8125rem; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:8px; }
 .ud-modal details > summary { cursor:pointer; font-weight:700; }
+/* Menu My REP berbentuk kartu kecil. Di HP menjadi dua baris yang digeser ke samping. */
+.myrep-tab { display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:6px; margin:0 0 12px; }
+.myrep-tab .dcard { min-width:0; align-content:start; gap:1px; padding:6px 9px; cursor:pointer; }
+.myrep-tab .dcard b { font-size:1rem; min-height:1.15em; display:flex; align-items:center; }
+.myrep-tab .dcard span { color:var(--text); font-weight:600; line-height:1.25; }
+@media (max-width:720px) { .myrep-tab { grid-template-rows:auto auto; grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:104px; overflow-x:auto; padding:3px 3px 8px; } }
+@media print { .myrep-tab { display:none !important; } }

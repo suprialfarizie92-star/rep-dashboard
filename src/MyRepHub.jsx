@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase.js';
 import { tentukanShiftDanKode, jenisAbsen, absenPalsu, susunSinkron, petaJabatan, periodeSebelum, hariKerja, awalBulanWita, ambilSemua } from './myRep.js';
 import { AreaKaryawan, Ftw, Induksi, Ipeak, Laporan, Layanan, Meeting, Peringatan, PeranKaryawan, PutusanAbsen, Sap, layananTerbuka } from './MyRepPanel.jsx';
-import { KOLOM_BREAKDOWN, KOLOM_P2H, Kebijakan, Kepatuhan, P2h, RiwayatUnit, Transport } from './MyRepLanjutan.jsx';
+import { KOLOM_BREAKDOWN, KOLOM_P2H, Kebijakan, Kepatuhan, P2h, RiwayatUnit, Breakdown } from './MyRepLanjutan.jsx';
+import Icon from './Icon.jsx';
 import { MOD_ABSENSI } from './absensi.js';
 
 const WITA_TZ = 'Asia/Makassar';
@@ -62,7 +63,7 @@ function Badge({ text, tone }) {
 }
 
 // Urutan sama dengan daftar permintaan di muat().
-const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3LH', 'Hasil Refresh K3LH', 'Kode meeting', 'Isi kebijakan'];
+const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3LH', 'Hasil Refresh K3LH', 'Kode meeting', 'Isi kebijakan'];
 
 // RLS menolak ubah/hapus tanpa error (0 baris), jadi hasilnya harus diperiksa agar tidak terlihat berhasil.
 const pastikanTersimpan = ({ data, error }) => {
@@ -80,7 +81,7 @@ const TABS = [
   ['ftw', 'FTW'],
   ['p2h', 'P2H'],
   ['unit', 'Riwayat Unit'],
-  ['transport', 'Transport'],
+  ['breakdown', 'Breakdown Unit'],
   ['sap', 'SAP / Hazard'],
   ['meeting', 'Meeting'],
   ['kesehatan', 'Kesehatan'],
@@ -115,7 +116,6 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
   const [meetings, setMeetings] = useState([]);
   const [meetAtt, setMeetAtt] = useState([]);
   const [health, setHealth] = useState([]);
-  const [carpool, setCarpool] = useState([]);
   const [breakdown, setBreakdown] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
@@ -153,7 +153,6 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
         supabase.from('meetings').select('*').order('created_at', { ascending: false }).limit(100),
         ambilSemua(() => supabase.from('meeting_attendances').select('*').order('attended_at', { ascending: false }).order('id')),
         supabase.from('health_records').select('*').order('created_at', { ascending: false }).limit(150),
-        supabase.from('car_pooling_orders').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('breakdown_reports').select(KOLOM_BREAKDOWN).order('created_at', { ascending: false }).limit(150),
         supabase.from('service_desk_tickets').select('*').order('created_at', { ascending: false }).limit(150),
         supabase.from('feedbacks').select('*').order('created_at', { ascending: false }).limit(150),
@@ -178,21 +177,20 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
       setMeetings(queries[9].data || []);
       setMeetAtt(queries[10].data || []);
       setHealth(queries[11].data || []);
-      setCarpool(queries[12].data || []);
-      setBreakdown(queries[13].data || []);
-      setTickets(queries[14].data || []);
-      setFeedbacks(queries[15].data || []);
-      setAlerts(queries[17].data || []);
-      setAreaKaryawan(queries[18].data || []);
-      setMateri(queries[19].data || []);
-      setHasilIpeak(queries[20].data || []);
-      setKodeMeeting(queries[21].data || []);
-      setKebijakan(queries[22].data || []);
+      setBreakdown(queries[12].data || []);
+      setTickets(queries[13].data || []);
+      setFeedbacks(queries[14].data || []);
+      setAlerts(queries[16].data || []);
+      setAreaKaryawan(queries[17].data || []);
+      setMateri(queries[18].data || []);
+      setHasilIpeak(queries[19].data || []);
+      setKodeMeeting(queries[20].data || []);
+      setKebijakan(queries[21].data || []);
       setUid((await supabase.auth.getSession()).data.session?.user?.id || null);
 
       const gagal = NAMA_DATA.map((nama, i) => (queries[i].error ? `${nama} (${queries[i].error.message})` : '')).filter(Boolean);
       if (gagal.length) setErr(`Sebagian data gagal dimuat, jadi angka di bawah belum lengkap: ${gagal.join('; ')}`);
-      setAksesMyRep(queries[16].error ? true : queries[16].data === true);
+      setAksesMyRep(queries[15].error ? true : queries[15].data === true);
       if (queries[4].data?.length) setSelectedDocCode(c => c || queries[4].data[0].code);
     } catch (e) {
       setErr(`Gagal memuat data My REP: ${e.message || e}`);
@@ -411,9 +409,35 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
   const k = { getEmp, match, canWrite, busyId, jalankan, fmtWaktu, Badge, unduhCsv, setTab: bukaTab, onRefresh };
   const alertBaru = alerts.filter(a => a.status !== 'SELESAI').length;
   const permintaan = tickets.filter(layananTerbuka).length;
-  const transport = [...carpool, ...breakdown].filter(layananTerbuka).length, temuanP2h = p2h.filter(layananTerbuka).length;
+  const rusak = breakdown.filter(layananTerbuka).length, temuanP2h = p2h.filter(layananTerbuka).length;
   const tidakFit = ftw.filter(r => r.fit_result === 'TIDAK FIT' && hariKerja(r.submitted_at) === hariIniWita).length;
-  const jumlahTab = { peringatan: alertBaru, desk: permintaan, transport, p2h: temuanP2h, devices: devices.filter(d => String(d.status).toLowerCase() === 'pending').length };
+  const jumlahTab = { peringatan: alertBaru, desk: permintaan, breakdown: rusak, p2h: temuanP2h, devices: devices.filter(d => String(d.status).toLowerCase() === 'pending').length };
+
+  // Kartu menu: [angka (atau nama ikon bila tidak ada angkanya), keterangan, warna]. Merah/kuning hanya bila ada yang perlu dikerjakan.
+  const perlu = (n, ket, warna = 'amber') => [n, ket, n ? warna : 'green'];
+  const jenisMateri = j => materi.filter(m => m.jenis === j && m.active).length;
+  const hariKerjaKini = hariKerja(new Date().toISOString());
+  const kartuTab = {
+    peringatan: perlu(alertBaru, 'belum ditangani', 'red'),
+    absensi: [absensi.filter(r => hariKerja(r.client_time || r.created_at) === hariKerjaKini).length, 'catatan hari ini', 'teal'],
+    kepatuhan: ['check', 'FTW dan P2H per hari', 'teal'],
+    devices: perlu(jumlahTab.devices, 'menunggu disetujui'),
+    kebijakan: [acks.filter(a => kebijakan.some(v => v.aktif && v.jenis === 'K3LH' && v.kode === a.policy_code)).length, 'sudah tanda tangan', 'blue'],
+    signing: [docs.filter(d => d.active).length, 'dokumen aktif', 'blue'],
+    ftw: perlu(tidakFit, 'tidak fit hari ini', 'red'),
+    p2h: perlu(temuanP2h, 'perlu perbaikan', 'red'),
+    unit: ['truck', 'breakdown dan P2H', 'teal'],
+    breakdown: perlu(rusak, 'belum selesai', 'red'),
+    sap: perlu(sap.filter(r => String(r.status || 'OPEN').toUpperCase() !== 'CLOSED').length, 'belum selesai'),
+    meeting: [meetings.length, 'meeting tercatat', 'blue'],
+    kesehatan: [health.filter(r => hariKerja(r.checked_at || r.created_at) === hariKerjaKini).length, 'laporan hari ini', 'teal'],
+    desk: perlu(permintaan, 'menunggu dibalas'),
+    induksi: [jenisMateri('INDUKSI'), 'materi aktif', 'violet'],
+    ipeak: [jenisMateri('REFRESH'), 'materi aktif', 'violet'],
+    laporan: ['report', 'rekap per bulan', 'violet'],
+    areas: [areas.filter(a => a.active).length, 'lokasi aktif', 'gray'],
+    employees: [employees.filter(e => e.active !== false).length, 'karyawan aktif', 'gray']
+  };
 
   const pendingDevices = devices.filter(d => String(d.status).toLowerCase() === 'pending').length;
   const fakeGpsCount = absensi.filter(r => r.is_mocked === true).length;
@@ -467,15 +491,19 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
         </button>
       </div>
 
+      <nav className="myrep-tab" aria-label="Menu My REP">
+        {TABS.map(([id, label]) => {
+          const [angka, ket, tone] = kartuTab[id];
+          return (
+            <button key={id} type="button" className={`dcard${tab === id ? ' on' : ''}`} data-tone={tone || 'gray'} aria-pressed={tab === id} title={typeof angka === 'string' ? ket : `${angka} ${ket}`} onClick={() => bukaTab(id)}>
+              <b>{typeof angka === 'string' ? <Icon name={angka} size={16} /> : angka}</b><span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       <section className="panel tr-panel" style={{ padding: '12px 14px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-          <div className="seg-tabs" role="group" style={{ flexWrap: 'wrap' }}>
-            {TABS.map(([id, label]) => (
-              <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setCari(''); }}>
-                {label}{jumlahTab[id] ? ` (${jumlahTab[id]})` : ''}
-              </button>
-            ))}
-          </div>
           <input
             className="dash-search"
             value={cari}
@@ -607,7 +635,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
                   <input className="dash-search" style={{ width: '100%' }} placeholder="Judul Dokumen" value={docTitle} onChange={e => setDocTitle(e.target.value)} />
                   <input className="dash-search" style={{ width: '100%' }} placeholder="Link PDF / Google Drive (opsional)" value={docUrl} onChange={e => setDocUrl(e.target.value)} />
                 </div>
-                <input className="dash-search" style={{ width: '100%' }} placeholder="Ringkasan / isi singkat dokumen (opsional)" value={docDesc} onChange={e => setDocDesc(e.target.value)} />
+                <textarea className="dash-search" style={{ width: '100%', minHeight: 110 }} aria-label="Isi dokumen" placeholder={'Isi dokumen. Satu baris menjadi satu kotak ceklist di HP. Misalnya:\nSaya selalu memakai APD lengkap\nSaya tidak mengoperasikan unit saat lelah'} value={docDesc} onChange={e => setDocDesc(e.target.value)} />
                 <div>
                   <button type="submit" className="btn primary" disabled={busyId === 'add-doc'}>
                     {busyId === 'add-doc' ? 'Menyimpan...' : 'Tambah ke Aplikasi My REP'}
@@ -716,8 +744,8 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
           </div>
         ) : tab === 'desk' ? (
           <Layanan k={k} sumber={[['service_desk_tickets', tickets]]} feedbacks={feedbacks} muat={muat} />
-        ) : tab === 'transport' ? (
-          <Transport k={k} carpool={carpool} breakdown={breakdown} muat={muat} />
+        ) : tab === 'breakdown' ? (
+          <Breakdown k={k} breakdown={breakdown} muat={muat} />
         ) : tab === 'kebijakan' ? (
           <Kebijakan k={k} acks={acks} employees={employees} isi={kebijakan} muat={muat} />
         ) : tab === 'kepatuhan' ? (

@@ -3,8 +3,8 @@ import { supabase } from './supabase.js';
 import { ambilSemua, hariKerja, kepatuhanDept, kepatuhanHarian, persenDari, riwayatUnit } from './myRep.js';
 import { LABEL_LAYANAN, Layanan } from './MyRepPanel.jsx';
 
-// Tab My REP: Transport, Kebijakan K3LH, P2H, Kepatuhan, dan Riwayat Unit. `k` = alat bersama dari MyRepHub.
-export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto, status, reply, handled_by_name, handled_at, ada_foto_perbaikan';
+// Tab My REP: Breakdown Unit, Kebijakan K3LH, P2H, Kepatuhan, dan Riwayat Unit. `k` = alat bersama dari MyRepHub.
+export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto, status, reply, handled_by_name, handled_at, ada_foto_perbaikan, bahaya, keputusan, keputusan_alasan, keputusan_oleh, keputusan_at';
 export const KOLOM_BREAKDOWN = 'id, employee_id, hull_no, plate_no, unit_type, supplier, odometer, location, breakdown_date, breakdown_time, damage_desc, status, reply, handled_by_name, handled_at, created_at, ada_foto, ada_foto_perbaikan';
 const Kosong = ({ children }) => <div className="no-results">{children}</div>;
 const Muat = () => <div className="loading-state"><div className="spinner" />Memuat data...</div>;
@@ -30,23 +30,21 @@ export function Foto({ tabel, r, perbaikan = false }) {
   </div>;
 }
 
-/* ---------- Transport ---------- */
-export function Transport({ k, carpool, breakdown, muat }) {
+/* ---------- Breakdown Unit ---------- */
+const KELOMPOK_UNIT = [['', 'Semua'], ['lv', 'LV / Bus', /^(lv|bus)/i], ['dt', 'Dump Truck', /dump/i], ['ex', 'Excavator', /exca/i], ['bd', 'Bulldozer', /dozer/i]];
+export function Breakdown({ k, breakdown, muat }) {
   const [jenis, setJenis] = useState('');
   const { getEmp, fmtWaktu, unduhCsv } = k;
-  const buka = rows => rows.filter(r => ['OPEN', 'REQUESTED', 'PROGRESS'].includes(r.status)).length;
-  const nama = r => { const e = getEmp(r.employee_id); return [e.nik, e.nama, e.dept]; };
-  const tutup = r => [LABEL_LAYANAN[r.status] || r.status, r.reply, r.handled_by_name];
+  const pola = KELOMPOK_UNIT.find(x => x[0] === jenis)[2], tampil = breakdown.filter(r => !pola || pola.test(r.unit_type || ''));
+  const buka = p => breakdown.filter(r => ['OPEN', 'PROGRESS'].includes(r.status) && (!p || p.test(r.unit_type || ''))).length;
   return <>
     <Bar>
-      <Pilihan nama="Jenis transport" nilai={jenis} ubah={setJenis} isi={[['', `Semua (${buka(carpool) + buka(breakdown)} menunggu)`], ['breakdown_reports', `Breakdown (${buka(breakdown)})`], ['car_pooling_orders', `Car Pooling (${buka(carpool)})`]]} />
-      {jenis !== 'car_pooling_orders' && <button type="button" className="btn light" disabled={!breakdown.length} onClick={() => unduhCsv('breakdown-myrep.csv', ['Waktu', 'NIK', 'Pelapor', 'Departemen', 'No lambung', 'Plat', 'Jenis unit', 'Pemilik', 'Odometer', 'Lokasi', 'Tanggal', 'Jam', 'Kerusakan', 'Status', 'Balasan', 'Ditangani'],
-        breakdown.map(r => [fmtWaktu(r.created_at), ...nama(r), r.hull_no, r.plate_no, r.unit_type, r.supplier, r.odometer, r.location, r.breakdown_date, r.breakdown_time, r.damage_desc, ...tutup(r)]))}>Unduh CSV Breakdown</button>}
-      {jenis !== 'breakdown_reports' && <button type="button" className="btn light" disabled={!carpool.length} onClick={() => unduhCsv('car-pooling-myrep.csv', ['Waktu', 'NIK', 'Pemesan', 'Departemen', 'Tanggal', 'Mulai', 'Selesai', 'Jemput', 'Tujuan', 'Penumpang', 'Jenis', 'Kegiatan', 'Status', 'Balasan', 'Ditangani'],
-        carpool.map(r => [fmtWaktu(r.created_at), ...nama(r), r.order_date, r.start_time, r.end_time, r.pickup_location, r.destination, r.passengers, r.order_type, r.activity, ...tutup(r)]))}>Unduh CSV Car Pooling</button>}
+      <Pilihan nama="Jenis unit" nilai={jenis} ubah={setJenis} isi={KELOMPOK_UNIT.map(([v, l, p]) => [v, `${l} (${buka(p)})`])} />
+      <button type="button" className="btn light" disabled={!tampil.length} onClick={() => unduhCsv('breakdown-myrep.csv', ['Waktu', 'NIK', 'Pelapor', 'Departemen', 'Nomor unit', 'Jenis unit', 'HM/KM', 'Lokasi', 'Tanggal', 'Jam', 'Kerusakan', 'Status', 'Perbaikan', 'Ditangani', 'Waktu ditangani'],
+        tampil.map(r => { const e = getEmp(r.employee_id); return [fmtWaktu(r.created_at), e.nik, e.nama, e.dept, r.hull_no, r.unit_type, r.odometer, r.location, r.breakdown_date, r.breakdown_time, r.damage_desc, LABEL_LAYANAN[r.status] || r.status, r.reply, r.handled_by_name, r.handled_at ? fmtWaktu(r.handled_at) : '']; }))}>Unduh CSV</button>
     </Bar>
-    {jenis !== 'car_pooling_orders' && <p className="subtle" style={{ margin: '0 0 10px' }}>Breakdown juga tampil di HP tim Plant (menu Perbaikan Unit). Statusnya bisa diperbarui dari sana, dan pelapor langsung diberi tahu.</p>}
-    <Layanan k={k} muat={muat} sumber={[['breakdown_reports', breakdown], ['car_pooling_orders', carpool]].filter(([t]) => !jenis || t === jenis)} />
+    <p className="subtle" style={{ margin: '0 0 10px' }}>Angka di atas adalah laporan yang belum selesai. Tim Plant juga menerimanya di HP (Breakdown Unit, kartu Perbaikan Unit), dan pelapor langsung diberi tahu saat statusnya berubah.</p>
+    <Layanan k={k} muat={muat} sumber={[['breakdown_reports', tampil]]} />
   </>;
 }
 
@@ -68,7 +66,7 @@ function EditorKebijakan({ k, jenis, v, sudah, tutup, muat }) {
   return <form className="panel" style={{ padding: 16, marginBottom: 14, display: 'grid', gap: 12 }} onSubmit={simpan}>
     <label className="ud-field">Judul<input style={{ width: '100%' }} required minLength={3} maxLength={150} value={f.judul} onChange={set('judul')} /></label>
     <label className="ud-field">Isi<textarea style={{ width: '100%' }} rows={12} required minLength={10} maxLength={20000} value={f.isi} onChange={set('isi')} /></label>
-    <span className="subtle">Satu baris menjadi satu paragraf. Awali baris dengan tanda minus dan spasi supaya tampil sebagai poin.</span>
+    <span className="subtle">Satu baris satu paragraf. Tanda di awal baris: <code>- </code> kotak ceklist yang wajib dicentang, <code># </code> judul bagian, <code>* </code> poin bacaan, <code>&gt; </code> rata tengah, <code>&gt;# </code> rata tengah tebal. Kalau tidak ada baris bertanda minus, setiap baris biasa menjadi kotak ceklist.</span>
     <label className="ud-field">Kalimat pernyataan di atas tombol tanda tangan (boleh kosong)<textarea style={{ width: '100%' }} rows={2} maxLength={1000} value={f.pernyataan} onChange={set('pernyataan')} /></label>
     {v && <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}><legend className="subtle">Jenis perubahan</legend>
       <label><input type="radio" name="ulang" checked={!ulang} onChange={() => setUlang(false)} /> Hanya memperbaiki tulisan. Tanda tangan yang ada tetap berlaku.</label>
@@ -108,6 +106,7 @@ export function Kebijakan({ k, acks, employees, isi, muat }) {
 
 /* ---------- P2H ---------- */
 const rapi = s => String(s || '—').replace(/_/g, ' ');
+const PUTUSAN = { STOP: ['STOP OPERASI', 'flagged'], MENUNGGU: ['Menunggu arahan', 'pending'], OPERASI: ['Tetap operasi', 'accepted'] };
 export function P2h({ k, p2h, muat }) {
   const [mode, setMode] = useState('');
   const { getEmp, match, fmtWaktu, Badge, setTab, unduhCsv } = k;
@@ -115,17 +114,17 @@ export function P2h({ k, p2h, muat }) {
   const tampil = p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_type, r.condition_status])).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const bar = <Bar>
     <Pilihan nama="Tampilan P2H" nilai={mode} ubah={setMode} isi={[['', 'Semua laporan'], ['temuan', `Perlu perbaikan (${buka})`]]} />
-    <button type="button" className="btn light" disabled={!temuan.length} onClick={() => unduhCsv('temuan-p2h.csv', ['Waktu', 'Unit', 'Jenis', 'HM/KM', 'Pelapor', 'Temuan', 'Status', 'Perbaikan', 'Ditangani', 'Waktu ditangani'], temuan.map(r => [fmtWaktu(r.created_at), r.unit_code, r.unit_type, r.hm_km, getEmp(r.employee_id).nama, r.notes, LABEL_LAYANAN[r.status], r.reply, r.handled_by_name, r.handled_at ? fmtWaktu(r.handled_at) : '']))}>Unduh CSV temuan</button>
+    <button type="button" className="btn light" disabled={!temuan.length} onClick={() => unduhCsv('temuan-p2h.csv', ['Waktu', 'Unit', 'Jenis', 'HM/KM', 'Pelapor', 'Kode bahaya', 'Arahan', 'Temuan', 'Status', 'Perbaikan', 'Ditangani', 'Waktu ditangani'], temuan.map(r => [fmtWaktu(r.created_at), r.unit_code, r.unit_type, r.hm_km, getEmp(r.employee_id).nama, r.bahaya, r.bahaya ? PUTUSAN[r.keputusan][0] : '', r.notes, LABEL_LAYANAN[r.status], r.reply, r.handled_by_name, r.handled_at ? fmtWaktu(r.handled_at) : '']))}>Unduh CSV temuan</button>
   </Bar>;
-  if (mode) return <>{bar}<p className="subtle" style={{ margin: '0 0 10px' }}>Tim Plant juga melihat daftar ini di HP (menu Perbaikan Unit) dan bisa memperbarui statusnya. Untuk menyelesaikan, isi dulu perbaikan yang dilakukan.</p><Layanan k={k} muat={muat} sumber={[['p2h_reports', temuan]]} /></>;
+  if (mode) return <>{bar}<p className="subtle" style={{ margin: '0 0 10px' }}>Tim Plant juga melihat daftar ini di HP (Breakdown Unit, kartu Perbaikan Unit) dan bisa memperbarui statusnya. Untuk menyelesaikan, isi dulu perbaikan yang dilakukan.</p><Layanan k={k} muat={muat} sumber={[['p2h_reports', temuan]]} /></>;
   return <>{bar}<div className="tr-scroll"><table className="ttable">
     <thead><tr><th>Waktu</th><th>Nama</th><th>Unit</th><th>HM / KM</th><th>Status</th><th>Catatan</th><th>Tindak lanjut</th></tr></thead>
     <tbody>{tampil.map(r => <tr key={r.id}>
       <td>{fmtWaktu(r.created_at)}</td><td><strong>{getEmp(r.employee_id).nama}</strong></td>
       <td>{[r.unit_code, r.unit_type].filter(Boolean).join(' • ') || '—'}{r.unit_code && <><br /><button type="button" className="btn light" onClick={() => setTab('unit', r.unit_code)}>Riwayat</button></>}</td>
       <td>{r.hm_km || '—'}</td>
-      <td><Badge text={rapi(r.condition_status)} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} /></td>
-      <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{r.notes || '—'}<Foto tabel="p2h_reports" r={r} /></td>
+      <td><Badge text={rapi(r.condition_status)} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} />{r.bahaya && <div style={{ marginTop: 4 }}>Kode <strong>{r.bahaya}</strong>{r.status !== 'CLOSED' && <> <Badge text={PUTUSAN[r.keputusan][0]} tone={PUTUSAN[r.keputusan][1]} /></>}{r.keputusan_oleh && <div className="subtle">{r.keputusan_alasan}, oleh {r.keputusan_oleh}</div>}</div>}</td>
+      <td style={{ whiteSpace: 'pre-line', minWidth: 200 }}>{r.notes || '—'}<Foto tabel="p2h_reports" r={r} /></td>
       <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{r.status ? <><Badge text={LABEL_LAYANAN[r.status]} tone={r.status === 'CLOSED' ? 'accepted' : r.status === 'OPEN' ? 'flagged' : 'pending'} />{r.reply && <div>{r.reply}</div>}{r.handled_by_name && <div className="subtle">oleh {r.handled_by_name}, {fmtWaktu(r.handled_at)}</div>}<Foto tabel="p2h_reports" r={r} perbaikan /></> : '—'}</td>
     </tr>)}</tbody>
   </table>{!tampil.length && <Kosong>Belum ada laporan P2H.</Kosong>}</div></>;
