@@ -62,7 +62,7 @@ function Badge({ text, tone }) {
 }
 
 // Urutan sama dengan daftar permintaan di muat().
-const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3LH', 'Hasil Refresh K3LH', 'Kode meeting'];
+const NAMA_DATA = ['Karyawan', 'Lokasi absen', 'Perangkat HP', 'Absensi', 'Dokumen', 'Tanda tangan', 'FTW', 'P2H', 'SAP', 'Meeting', 'Kehadiran meeting', 'Kesehatan', 'Car pooling', 'Breakdown', 'Service Desk', 'Masukan', 'Hak akses', 'Peringatan', 'Area karyawan', 'Materi Refresh K3LH', 'Hasil Refresh K3LH', 'Kode meeting', 'Isi kebijakan'];
 
 // RLS menolak ubah/hapus tanpa error (0 baris), jadi hasilnya harus diperiksa agar tidak terlihat berhasil.
 const pastikanTersimpan = ({ data, error }) => {
@@ -124,6 +124,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
   const [materi, setMateri] = useState([]);
   const [hasilIpeak, setHasilIpeak] = useState([]);
   const [kodeMeeting, setKodeMeeting] = useState([]);
+  const [kebijakan, setKebijakan] = useState([]);
   const [uid, setUid] = useState(null);
 
   // Form tambah dokumen tanda tangan baru
@@ -146,7 +147,8 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
         supabase.from('signing_documents').select('*').order('created_at', { ascending: false }),
         ambilSemua(() => supabase.from('policy_acknowledgements').select('*').order('signed_at', { ascending: false }).order('id')),
         supabase.from('ftw_submissions').select('*').order('submitted_at', { ascending: false }).limit(300),
-        supabase.from('p2h_reports').select(KOLOM_P2H).order('created_at', { ascending: false }).limit(200),
+        Promise.all([supabase.from('p2h_reports').select(KOLOM_P2H).order('created_at', { ascending: false }).limit(200), supabase.from('p2h_reports').select(KOLOM_P2H).in('status', ['OPEN', 'PROGRESS']).order('created_at', { ascending: false }).limit(300)])
+          .then(([baru, buka]) => ({ error: baru.error || buka.error, data: [...new Map([...(baru.data || []), ...(buka.data || [])].map(r => [r.id, r])).values()] })), // temuan lama yang belum selesai selalu ikut
         supabase.from('sap_reports').select('id, employee_id, category, severity, location, description, immediate_action, pic_name, due_date, closeout_note, closed_at, status, submitted_at').order('submitted_at', { ascending: false }).limit(500),
         supabase.from('meetings').select('*').order('created_at', { ascending: false }).limit(100),
         ambilSemua(() => supabase.from('meeting_attendances').select('*').order('attended_at', { ascending: false }).order('id')),
@@ -160,7 +162,8 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
         ambilSemua(() => supabase.from('employee_areas').select('employee_id, area_id').order('id')),
         supabase.from('ipeak_materials').select('*').order('created_at', { ascending: false }),
         ambilSemua(() => supabase.from('ipeak_results').select('*').order('created_at', { ascending: false }).order('id')),
-        supabase.from('meeting_codes').select('meeting_id, code')
+        supabase.from('meeting_codes').select('meeting_id, code'),
+        supabase.from('myrep_kebijakan').select('*').order('dibuat_at', { ascending: false })
       ]);
 
       setEmployees(queries[0].data || []);
@@ -184,6 +187,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
       setMateri(queries[19].data || []);
       setHasilIpeak(queries[20].data || []);
       setKodeMeeting(queries[21].data || []);
+      setKebijakan(queries[22].data || []);
       setUid((await supabase.auth.getSession()).data.session?.user?.id || null);
 
       const gagal = NAMA_DATA.map((nama, i) => (queries[i].error ? `${nama} (${queries[i].error.message})` : '')).filter(Boolean);
@@ -407,9 +411,9 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
   const k = { getEmp, match, canWrite, busyId, jalankan, fmtWaktu, Badge, unduhCsv, setTab: bukaTab, onRefresh };
   const alertBaru = alerts.filter(a => a.status !== 'SELESAI').length;
   const permintaan = tickets.filter(layananTerbuka).length;
-  const transport = [...carpool, ...breakdown].filter(layananTerbuka).length;
+  const transport = [...carpool, ...breakdown].filter(layananTerbuka).length, temuanP2h = p2h.filter(layananTerbuka).length;
   const tidakFit = ftw.filter(r => r.fit_result === 'TIDAK FIT' && hariKerja(r.submitted_at) === hariIniWita).length;
-  const jumlahTab = { peringatan: alertBaru, desk: permintaan, transport, devices: devices.filter(d => String(d.status).toLowerCase() === 'pending').length };
+  const jumlahTab = { peringatan: alertBaru, desk: permintaan, transport, p2h: temuanP2h, devices: devices.filter(d => String(d.status).toLowerCase() === 'pending').length };
 
   const pendingDevices = devices.filter(d => String(d.status).toLowerCase() === 'pending').length;
   const fakeGpsCount = absensi.filter(r => r.is_mocked === true).length;
@@ -690,7 +694,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
               </div>
           )} />
         ) : tab === 'p2h' ? (
-          <P2h k={k} p2h={p2h} />
+          <P2h k={k} p2h={p2h} muat={muat} />
         ) : tab === 'sap' ? (
           <Sap k={k} sap={sap} muat={muat} />
         ) : tab === 'meeting' ? (
@@ -715,7 +719,7 @@ export default function MyRepHub({ canWrite: bolehTulis, isAdmin = false, data =
         ) : tab === 'transport' ? (
           <Transport k={k} carpool={carpool} breakdown={breakdown} muat={muat} />
         ) : tab === 'kebijakan' ? (
-          <Kebijakan k={k} acks={acks} employees={employees} />
+          <Kebijakan k={k} acks={acks} employees={employees} isi={kebijakan} muat={muat} />
         ) : tab === 'kepatuhan' ? (
           <Kepatuhan k={k} employees={employees} data={data} />
         ) : tab === 'unit' ? (

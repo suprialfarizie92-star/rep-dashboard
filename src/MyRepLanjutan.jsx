@@ -4,7 +4,7 @@ import { ambilSemua, hariKerja, kepatuhanDept, kepatuhanHarian, persenDari, riwa
 import { LABEL_LAYANAN, Layanan } from './MyRepPanel.jsx';
 
 // Tab My REP: Transport, Kebijakan K3LH, P2H, Kepatuhan, dan Riwayat Unit. `k` = alat bersama dari MyRepHub.
-export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto';
+export const KOLOM_P2H = 'id, employee_id, unit_type, unit_code, hm_km, location_name, shift_no, condition_status, notes, submitted_at, created_at, ada_foto, status, reply, handled_by_name, handled_at';
 export const KOLOM_BREAKDOWN = 'id, employee_id, hull_no, plate_no, unit_type, supplier, odometer, location, breakdown_date, breakdown_time, damage_desc, status, reply, handled_by_name, handled_at, created_at, ada_foto';
 const Kosong = ({ children }) => <div className="no-results">{children}</div>;
 const Muat = () => <div className="loading-state"><div className="spinner" />Memuat data...</div>;
@@ -49,23 +49,53 @@ export function Transport({ k, carpool, breakdown, muat }) {
 }
 
 /* ---------- Kebijakan K3LH dan Komitmen Karyawan ---------- */
-const KEBIJAKAN = [['K3LH_2026_V1', 'Kebijakan K3LH'], ['PAKTA_INTEGRITAS_2026', 'Komitmen Karyawan']];
-export function Kebijakan({ k, acks, employees }) {
-  const [kode, setKode] = useState(KEBIJAKAN[0][0]);
+const KEBIJAKAN = [['K3LH', 'Kebijakan K3LH'], ['PAKTA', 'Komitmen Karyawan']];
+function EditorKebijakan({ k, jenis, v, sudah, tutup, muat }) {
+  const [f, setF] = useState({ judul: v?.judul || '', isi: v?.isi || '', pernyataan: v?.pernyataan || '' });
+  const [ulang, setUlang] = useState(!v);
+  const set = n => e => setF({ ...f, [n]: e.target.value });
+  const simpan = e => {
+    e.preventDefault();
+    if (ulang && v && !window.confirm(`Terbitkan versi baru? Semua karyawan diminta tanda tangan ulang. ${sudah} tanda tangan versi sekarang tetap tersimpan sebagai riwayat.`)) return;
+    k.jalankan('kebijakan', async () => {
+      const { error } = await supabase.rpc('simpan_kebijakan', { p_jenis: jenis, p_judul: f.judul, p_isi: f.isi, p_pernyataan: f.pernyataan, p_ulang: ulang });
+      if (error) throw error;
+      await muat(); tutup();
+    }, ulang ? 'Versi baru terbit. Karyawan diberi tahu untuk menandatangani ulang.' : 'Tulisan diperbaiki dan langsung tampil di HP. Tanda tangan yang ada tetap berlaku.');
+  };
+  return <form className="panel" style={{ padding: 16, marginBottom: 14, display: 'grid', gap: 12 }} onSubmit={simpan}>
+    <label className="ud-field">Judul<input style={{ width: '100%' }} required minLength={3} maxLength={150} value={f.judul} onChange={set('judul')} /></label>
+    <label className="ud-field">Isi<textarea style={{ width: '100%' }} rows={12} required minLength={10} maxLength={20000} value={f.isi} onChange={set('isi')} /></label>
+    <span className="subtle">Satu baris menjadi satu paragraf. Awali baris dengan tanda minus dan spasi supaya tampil sebagai poin.</span>
+    <label className="ud-field">Kalimat pernyataan di atas tombol tanda tangan (boleh kosong)<textarea style={{ width: '100%' }} rows={2} maxLength={1000} value={f.pernyataan} onChange={set('pernyataan')} /></label>
+    {v && <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 6 }}><legend className="subtle">Jenis perubahan</legend>
+      <label><input type="radio" name="ulang" checked={!ulang} onChange={() => setUlang(false)} /> Hanya memperbaiki tulisan. Tanda tangan yang ada tetap berlaku.</label>
+      <label><input type="radio" name="ulang" checked={ulang} onChange={() => setUlang(true)} /> Isinya berubah. Semua karyawan harus tanda tangan ulang.</label></fieldset>}
+    <div style={{ display: 'flex', gap: 8 }}><button type="submit" className="btn primary" disabled={k.busyId === 'kebijakan'}>{k.busyId === 'kebijakan' ? 'Menyimpan...' : ulang ? 'Terbitkan' : 'Simpan'}</button><button type="button" className="btn light" onClick={tutup}>Batal</button></div>
+  </form>;
+}
+export function Kebijakan({ k, acks, employees, isi, muat }) {
+  const [jenis, setJenis] = useState(KEBIJAKAN[0][0]);
+  const [pilih, setPilih] = useState(''); // versi lama yang sedang dilihat; kosong = yang berlaku
+  const [ubah, setUbah] = useState(false);
+  const versi = isi.filter(x => x.jenis === jenis), v = versi.find(x => x.kode === pilih) || versi.find(x => x.aktif), kode = v?.kode || '';
   const [saring, setSaring] = useState('');
-  const { getEmp, match, fmtWaktu, Badge, unduhCsv } = k;
+  const { getEmp, match, canWrite, fmtWaktu, Badge, unduhCsv } = k;
   const semua = useMemo(() => {
     const ttd = new Map(acks.filter(a => a.policy_code === kode).map(a => [a.employee_id, a.signed_at]));
     return employees.filter(e => e.active !== false).map(e => ({ id: e.id, waktu: ttd.get(e.id) || '' })).sort((a, b) => Boolean(a.waktu) - Boolean(b.waktu));
   }, [acks, employees, kode]);
-  const sudah = semua.filter(r => r.waktu).length, judul = KEBIJAKAN.find(x => x[0] === kode)[1];
+  const sudah = semua.filter(r => r.waktu).length, judul = KEBIJAKAN.find(x => x[0] === jenis)[1];
   const tampil = semua.filter(r => { const e = getEmp(r.id); return (!saring || (saring === 'sudah') === Boolean(r.waktu)) && match([e.nama, e.nik, e.dept, e.jabatan]); });
   return <>
     <Bar>
-      <Pilihan nama="Dokumen" nilai={kode} ubah={setKode} isi={KEBIJAKAN} />
+      <Pilihan nama="Dokumen" nilai={jenis} ubah={x => { setJenis(x); setPilih(''); setUbah(false); }} isi={KEBIJAKAN} />
+      {versi.length > 1 && <select className="dash-select" aria-label="Versi" value={kode} onChange={e => { setPilih(e.target.value); setUbah(false); }}>{versi.map(x => <option key={x.kode} value={x.kode}>{x.aktif ? 'Berlaku sekarang' : 'Versi lama'}: {x.kode}</option>)}</select>}
+      {canWrite && (!v || v.aktif) && !ubah && <button type="button" className="btn primary" onClick={() => setUbah(true)}>{v ? 'Ubah isi' : 'Tulis isi'}</button>}
       <Pilihan nama="Status tanda tangan" nilai={saring} ubah={setSaring} isi={[['', `Semua (${semua.length})`], ['belum', `Belum (${semua.length - sudah})`], ['sudah', `Sudah (${sudah})`]]} />
-      <button type="button" className="btn light" onClick={() => unduhCsv(`rekap-${judul.toLowerCase().replace(/\s+/g, '-')}.csv`, ['NIK', 'Nama', 'Jabatan', 'Departemen', 'Status', 'Waktu tanda tangan'], tampil.map(r => { const e = getEmp(r.id); return [e.nik, e.nama, e.jabatan, e.dept, r.waktu ? 'SUDAH' : 'BELUM', r.waktu ? fmtWaktu(r.waktu) : '']; }))}>Unduh CSV</button>
+      <button type="button" className="btn light" onClick={() => unduhCsv(`rekap-${(kode || judul).toLowerCase().replace(/[\s_]+/g, '-')}.csv`, ['NIK', 'Nama', 'Jabatan', 'Departemen', 'Status', 'Waktu tanda tangan'], tampil.map(r => { const e = getEmp(r.id); return [e.nik, e.nama, e.jabatan, e.dept, r.waktu ? 'SUDAH' : 'BELUM', r.waktu ? fmtWaktu(r.waktu) : '']; }))}>Unduh CSV</button>
     </Bar>
+    {ubah ? <EditorKebijakan key={kode} k={k} jenis={jenis} v={v} sudah={sudah} tutup={() => setUbah(false)} muat={muat} /> : v && <details style={{ marginBottom: 12 }}><summary>Lihat isi yang tampil di HP</summary><h3 style={{ margin: '10px 0 6px' }}>{v.judul}</h3><div style={{ whiteSpace: 'pre-line' }}>{v.isi}</div>{v.pernyataan && <p><em>{v.pernyataan}</em></p>}<p className="subtle">Kode {v.kode}, terakhir diubah {fmtWaktu(v.diubah_at)}{v.diubah_oleh ? ` oleh ${v.diubah_oleh}` : ''}.</p></details>}
     <p className="subtle" style={{ margin: '0 0 10px' }}>{judul} sudah ditandatangani {sudah} dari {semua.length} karyawan aktif ({persenDari(sudah, semua.length)}).</p>
     <div className="tr-scroll"><table className="ttable">
       <thead><tr><th>NIK</th><th>Nama</th><th>Jabatan</th><th>Departemen</th><th>Status</th><th>Waktu tanda tangan</th></tr></thead>
@@ -76,19 +106,27 @@ export function Kebijakan({ k, acks, employees }) {
 
 /* ---------- P2H ---------- */
 const rapi = s => String(s || '—').replace(/_/g, ' ');
-export function P2h({ k, p2h }) {
-  const { getEmp, match, fmtWaktu, Badge, setTab } = k;
-  const tampil = p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_type, r.condition_status]));
-  return <div className="tr-scroll"><table className="ttable">
-    <thead><tr><th>Waktu</th><th>Nama</th><th>Unit</th><th>HM / KM</th><th>Status</th><th>Catatan</th></tr></thead>
+export function P2h({ k, p2h, muat }) {
+  const [mode, setMode] = useState('');
+  const { getEmp, match, fmtWaktu, Badge, setTab, unduhCsv } = k;
+  const temuan = p2h.filter(r => r.status), buka = temuan.filter(r => r.status !== 'CLOSED').length;
+  const tampil = p2h.filter(r => match([getEmp(r.employee_id).nama, r.unit_code, r.unit_type, r.condition_status])).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const bar = <Bar>
+    <Pilihan nama="Tampilan P2H" nilai={mode} ubah={setMode} isi={[['', 'Semua laporan'], ['temuan', `Perlu perbaikan (${buka})`]]} />
+    <button type="button" className="btn light" disabled={!temuan.length} onClick={() => unduhCsv('temuan-p2h.csv', ['Waktu', 'Unit', 'Jenis', 'HM/KM', 'Pelapor', 'Temuan', 'Status', 'Perbaikan', 'Ditangani', 'Waktu ditangani'], temuan.map(r => [fmtWaktu(r.created_at), r.unit_code, r.unit_type, r.hm_km, getEmp(r.employee_id).nama, r.notes, LABEL_LAYANAN[r.status], r.reply, r.handled_by_name, r.handled_at ? fmtWaktu(r.handled_at) : '']))}>Unduh CSV temuan</button>
+  </Bar>;
+  if (mode) return <>{bar}<p className="subtle" style={{ margin: '0 0 10px' }}>Tim Plant juga melihat daftar ini di HP (menu Perbaikan Unit) dan bisa memperbarui statusnya. Untuk menyelesaikan, isi dulu perbaikan yang dilakukan.</p><Layanan k={k} muat={muat} sumber={[['p2h_reports', temuan]]} /></>;
+  return <>{bar}<div className="tr-scroll"><table className="ttable">
+    <thead><tr><th>Waktu</th><th>Nama</th><th>Unit</th><th>HM / KM</th><th>Status</th><th>Catatan</th><th>Tindak lanjut</th></tr></thead>
     <tbody>{tampil.map(r => <tr key={r.id}>
       <td>{fmtWaktu(r.created_at)}</td><td><strong>{getEmp(r.employee_id).nama}</strong></td>
       <td>{[r.unit_code, r.unit_type].filter(Boolean).join(' • ') || '—'}{r.unit_code && <><br /><button type="button" className="btn light" onClick={() => setTab('unit', r.unit_code)}>Riwayat</button></>}</td>
       <td>{r.hm_km || '—'}</td>
       <td><Badge text={rapi(r.condition_status)} tone={String(r.condition_status).toUpperCase() === 'LAYAK' ? 'accepted' : 'flagged'} /></td>
       <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{r.notes || '—'}<Foto tabel="p2h_reports" r={r} /></td>
+      <td style={{ whiteSpace: 'normal', minWidth: 160 }}>{r.status ? <><Badge text={LABEL_LAYANAN[r.status]} tone={r.status === 'CLOSED' ? 'accepted' : r.status === 'OPEN' ? 'flagged' : 'pending'} />{r.reply && <div>{r.reply}</div>}{r.handled_by_name && <div className="subtle">oleh {r.handled_by_name}, {fmtWaktu(r.handled_at)}</div>}</> : '—'}</td>
     </tr>)}</tbody>
-  </table>{!tampil.length && <Kosong>Belum ada laporan P2H.</Kosong>}</div>;
+  </table>{!tampil.length && <Kosong>Belum ada laporan P2H.</Kosong>}</div></>;
 }
 
 /* ---------- Kepatuhan harian ---------- */

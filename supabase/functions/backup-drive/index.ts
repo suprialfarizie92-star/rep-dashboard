@@ -12,7 +12,8 @@ import * as XLSX from 'npm:xlsx@0.18.5';
 // dan 1 file JSON (data mentah persis, untuk pemulihan). Backup yang lebih lama dari SIMPAN file dihapus otomatis.
 const FOLDER = 'Backup REP Dashboard';
 const SIMPAN = 12; // jumlah backup terakhir yang disimpan (±3 bulan bila mingguan)
-const TABEL_LAIN = ['app_private_data', 'tes_paket', 'tes_sesi', 'tes_soal', 'tes_peserta', 'tes_hasil', 'persetujuan', 'pendaftaran', 'snapshot_data'];
+// Semua tabel ikut, termasuk yang dibuat nanti (daftarnya dari fungsi database backup_daftar). Foto laporan P2H, Breakdown, dan SAP tidak ikut karena terlalu besar.
+const HANYA_JSON = ['snapshot_data', 'tes_jawaban', 'surat_template']; // isinya besar atau bukan untuk dibaca di Excel
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-backup-secret', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const balas = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
@@ -67,13 +68,13 @@ async function rapikan(token: string, parent: string) {
 }
 
 // deno-lint-ignore no-explicit-any
-async function semua(admin: any, tabel: string, kolom = '*') {
+async function semua(admin: any, tabel: string, per = 1000) {
   const out: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await admin.from(tabel).select(kolom).range(from, from + 999);
+  for (let from = 0; ; from += per) {
+    const { data, error } = await admin.rpc('backup_tabel', { p_tabel: tabel, p_dari: from, p_batas: per });
     if (error) throw new Error(`${tabel}: ${error.message}`);
     out.push(...(data || []));
-    if (!data || data.length < 1000) break;
+    if (!data || data.length < per) break;
   }
   return out;
 }
@@ -107,11 +108,13 @@ Deno.serve(async (req: Request) => {
       if (prof?.role !== 'admin') return balas({ error: 'Hanya Admin yang boleh menjalankan backup.' }, 403);
     }
 
-    const appData = await semua(admin, 'app_data', 'module,row_index,data,updated_at');
+    const appData = await semua(admin, 'app_data');
     const lain: Record<string, Record<string, unknown>[]> = {};
     const dilewati: string[] = [];
-    for (const t of TABEL_LAIN) {
-      try { lain[t] = await semua(admin, t); } catch { dilewati.push(t); } // tabel yang belum ada (mis. persetujuan) dilewati
+    const { data: daftar, error: galatDaftar } = await admin.rpc('backup_daftar');
+    if (galatDaftar) throw new Error(`Daftar tabel: ${galatDaftar.message}`);
+    for (const t of (daftar as string[]).filter(x => x !== 'app_data')) {
+      try { lain[t] = await semua(admin, t, t === 'snapshot_data' || t === 'surat_template' ? 1 : 1000); } catch (e) { dilewati.push(`${t} (${(e as Error).message})`); }
     }
 
     // Excel: satu sheet per modul app_data + tabel lain.
@@ -128,18 +131,19 @@ Deno.serve(async (req: Request) => {
       info.push([m, rows.length]);
     });
     Object.entries(lain).forEach(([t, rows]) => {
-      if (t === 'snapshot_data') { info.push([`${t} (hanya di JSON)`, rows.length]); return; } // isinya besar; cukup di JSON
+      if (HANYA_JSON.includes(t)) { info.push([`${t} (hanya di JSON)`, rows.length]); return; }
+      if (!rows.length) { info.push([t, 0]); return; }
       const head = [...new Set(rows.flatMap(r => Object.keys(r)))];
       const aoa = head.length ? [head, ...rows.map(r => head.map(h => sel(r[h])))] : [['Tidak ada data']];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), namaSheet(t, dipakai));
       info.push([t, rows.length]);
     });
     const waktu = new Date();
-    const infoWs = XLSX.utils.aoa_to_sheet([['Backup otomatis REP Dashboard'], ['Waktu (UTC)', waktu.toISOString()], ['Pemicu', dariJadwal ? 'Jadwal mingguan' : 'Admin (manual)'], [], ['Modul / tabel', 'Jumlah baris'], ...info, ...(dilewati.length ? [[], ['Dilewati (belum ada / gagal dibaca)', dilewati.join(', ')]] : [])]);
+    const infoWs = XLSX.utils.aoa_to_sheet([['Backup otomatis REP Dashboard'], ['Waktu (UTC)', waktu.toISOString()], ['Pemicu', dariJadwal ? 'Jadwal mingguan' : 'Admin (manual)'], [], ['Modul / tabel', 'Jumlah baris'], ...info, [], ['Tidak ikut', 'Foto laporan P2H, Breakdown, dan SAP'], ...(dilewati.length ? [['GAGAL dibaca', dilewati.join(', ')]] : [])]);
     XLSX.utils.book_append_sheet(wb, infoWs, 'Info Backup');
     wb.SheetNames.unshift(wb.SheetNames.pop()!); // Info Backup di depan
     const xlsx = new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true }));
-    const json = new TextEncoder().encode(JSON.stringify({ versi: 1, waktu: waktu.toISOString(), app_data: appData, ...lain }));
+    const json = new TextEncoder().encode(JSON.stringify({ versi: 2, waktu: waktu.toISOString(), app_data: appData, ...lain }));
 
     const tgl = new Date(waktu.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 16).replace('T', '_').replace(':', ''); // WITA
     const token = await tokenGoogle();

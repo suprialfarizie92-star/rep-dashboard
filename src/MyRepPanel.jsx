@@ -196,8 +196,9 @@ export function Sap({ k, sap, muat }) {
   </>;
 }
 
-/* ---------- Service Desk, Car Pooling, Breakdown ---------- */
+/* ---------- Service Desk, Car Pooling, Breakdown, temuan P2H ---------- */
 const LAYANAN = {
+  p2h_reports: { nama: 'P2H', status: ['OPEN', 'PROGRESS', 'CLOSED'], balasan: 'Perbaikan yang dilakukan', isi: r => `${r.unit_code}${r.unit_type ? ` (${r.unit_type})` : ''}${r.hm_km ? `, HM/KM ${r.hm_km}` : ''}: ${r.notes || '—'}` },
   service_desk_tickets: { nama: 'Service Desk', status: ['OPEN', 'PROGRESS', 'CLOSED'], isi: r => `${r.category ? `[${r.category}] ` : ''}${r.subject}: ${r.description}` },
   car_pooling_orders: { nama: 'Car Pooling', status: ['REQUESTED', 'APPROVED', 'REJECTED', 'DONE'], isi: r => `${r.order_date} ${r.start_time}${r.end_time ? `–${r.end_time}` : ''}: ${r.pickup_location} → ${r.destination}, ${r.passengers} orang (${r.order_type})${r.activity ? `, ${r.activity}` : ''}` },
   breakdown_reports: { nama: 'Breakdown', status: ['OPEN', 'PROGRESS', 'CLOSED'], isi: r => `${r.hull_no}${r.unit_type ? ` (${r.unit_type})` : ''} di ${r.location}, ${r.breakdown_date} ${r.breakdown_time}: ${r.damage_desc}` }
@@ -237,14 +238,14 @@ export function Layanan({ k, sumber, feedbacks = [], muat }) {
             <td>{canWrite ? <select aria-label="Status" value={d.status ?? r.status} onChange={e => setDraf({ ...draf, [r.id]: { ...d, status: e.target.value } })}>{L.status.map(s => <option key={s} value={s}>{LABEL_LAYANAN[s]}</option>)}</select>
               : <Badge text={LABEL_LAYANAN[r.status] || r.status} tone={TONE_LAYANAN[r.status] || 'closed'} />}</td>
             <td style={{ whiteSpace: 'normal', minWidth: 200 }}>
-              {canWrite ? <textarea rows={2} maxLength={600} style={{ width: '100%' }} aria-label="Balasan" value={d.reply ?? r.reply ?? ''} onChange={e => setDraf({ ...draf, [r.id]: { ...d, reply: e.target.value } })} placeholder="Balasan untuk karyawan" /> : r.reply || '—'}
+              {canWrite ? <textarea rows={2} maxLength={600} style={{ width: '100%' }} aria-label="Balasan" value={d.reply ?? r.reply ?? ''} onChange={e => setDraf({ ...draf, [r.id]: { ...d, reply: e.target.value } })} placeholder={L.balasan || 'Balasan untuk karyawan'} /> : r.reply || '—'}
               {r.handled_by_name && <div className="subtle">oleh {r.handled_by_name}, {fmtWaktu(r.handled_at)}</div>}
             </td>
             {canWrite && <td><button type="button" className="btn primary" disabled={busyId === r.id || !draf[r.id]} onClick={() => kirim(b)}>Simpan</button></td>}
           </tr>;
         })}</tbody>
       </table>
-      {!baris.length && <Kosong>Tidak ada permintaan yang menunggu.</Kosong>}
+      {!baris.length && <Kosong>{sumber[0]?.[0] === 'p2h_reports' ? 'Tidak ada temuan P2H yang menunggu perbaikan.' : 'Tidak ada permintaan yang menunggu.'}</Kosong>}
     </div>
     {feedbacks.length > 0 && <>
       <h3 style={{ margin: '16px 0 8px' }}>Masukan karyawan</h3>

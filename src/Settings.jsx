@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon.jsx';
 import { MENU_AKSES, pratinjauAkses, TES_KEY, bacaMenu, bangunBaris, kosongMenu } from './menuAkses.js';
+import { PESAN_BOCOR, sandiBocor } from './sandiBocor.js';
 import { ALL_EXPORT, daysSince, exportBackup, fmtTgl, getEvery, lastBackup, setEvery } from './backup.js';
 import { createIsolatedClient, supabase } from './supabase';
 import RiwayatPanel from './RiwayatPanel.jsx';
@@ -232,6 +233,7 @@ function AkunSaya({ profile, onNotice }) {
     if (salah) { setError(salah); return; }
     setBusy(true);
     try {
+      if (await sandiBocor(f.baru)) throw new Error(PESAN_BOCOR);
       // Password lama diperiksa lewat client terpisah, supaya sesi yang sedang aktif tidak terganggu.
       const { data: u } = await supabase.auth.getUser();
       const email = u?.user?.email;
@@ -279,6 +281,7 @@ function ResetPasswordModal({ account, onClose, onDone }) {
     if (salah) { setError(salah); return; }
     setBusy(true);
     try {
+      if (await sandiBocor(baru)) throw new Error(PESAN_BOCOR);
       // Mengganti password akun lain butuh kunci service_role, jadi dijalankan di Edge Function (lihat supabase/functions/admin-reset-password).
       const { data, error: fnErr } = await supabase.functions.invoke('admin-reset-password', { body: { user_id: account.user_id, password: baru } });
       if (fnErr) {

@@ -70,3 +70,23 @@ Cara pakai: menu SMKP → tab **Program kerja (TSP)** / **Anggaran (RKAB)** → 
   Data lama disimpan sebagai snapshot lebih dulu.
 
 Catatan: siapa pun yang punya izin ubah menu SMKP bisa mengisi aktual TSP/RKAB (dan juga data audit SMKP).
+
+---
+
+## 5. Memulihkan data dari cadangan Google Drive
+
+Cadangan berisi semua tabel (jawaban tes, absen, FTW, P2H, kontrak, dan lainnya), kecuali catatan teknis, akun login, dan foto laporan.
+Latihan 19 Des 2026 di database salinan: 45 tabel kembali persis setelah dikosongkan.
+
+1. Unduh `REP_Backup_Otomatis_<tanggal>.json` dari folder "Backup REP Dashboard" di Google Drive.
+2. Isi variabel lingkungan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` di terminal. Jangan simpan kuncinya di berkas.
+3. `node scripts/pulihkan-cadangan.mjs <berkas>` hanya membandingkan jumlah baris, tidak mengubah apa pun.
+4. Tambahkan `--jalankan` untuk mengisi baris yang hilang, dan `--timpa` bila baris yang sudah berubah juga harus dikembalikan.
+
+## 6. Notifikasi langsung di Android (Firebase)
+
+Tanpa langkah ini Android tetap mengambil notifikasi kira-kira tiap 15 menit.
+
+1. Firebase Console: buat proyek, tambah aplikasi Android `com.perusahaan.absensi`, simpan `google-services.json` di `absensi_app/android/app/`.
+2. Project settings > Service accounts > Generate new private key. Tempel isinya ke Supabase > Edge Functions > Secrets dengan nama `FCM_SERVICE_ACCOUNT`, lalu hapus berkasnya.
+3. Buat APK baru.

@@ -282,7 +282,14 @@ function ATRPage({ data, loading, onRefresh, onOpen, canWriteATR }) {
 }
 
 /* ============ TURNOVER ============ */
+/** Angka yang membuka daftar namanya. Nol tidak bisa diklik. */
+const Angka = ({ n, judul, buka }) => (n ? <button type="button" className="linkbtn angka-link" title={`Lihat ${n} nama: ${judul}`} onClick={buka}>{n}</button> : 0);
+
+const KOL_MASUK = [{ h: 'Tanggal masuk', r: x => fd(x.d) }, { h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Status karyawan', r: x => x.st || '—' },
+  { h: 'Kontrak', r: x => <Bdg tone={x.pkwt ? 'amber' : 'green'} text={x.pkwt ? 'PKWT' : 'PKWTT'} /> }, { h: 'Masa kerja', r: x => x.mk }, { h: 'Status', r: x => <Bdg tone={x.out ? 'red' : 'green'} text={x.out ? 'Keluar' : 'Aktif'} /> }];
+const KOL_KELUAR = [{ h: 'Tanggal keluar', r: x => fd(x.d) }, { h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Jenis', r: x => x.jenis || '—' }, { h: 'Keterangan', r: x => x.ket || '' }];
 function TurnoverPage({ data, loading, onRefresh, onInput }) {
+  const [daftar, setDaftar] = useState(null);
   const [yr, setYr] = useState(String(today().getFullYear()));
   const T = useMemo(() => {
     const t = today(); const y = Number(yr);
@@ -297,27 +304,27 @@ function TurnoverPage({ data, loading, onRefresh, onInput }) {
     const last = y === t.getFullYear() ? t.getMonth() : 11;
     const months = [];
     for (let m = 0; m <= last; m++) {
-      const mi = masuk.filter(x => x.d.getMonth() === m).length; const ko = keluar.filter(x => x.d && x.d.getMonth() === m).length;
+      const lm = masuk.filter(x => x.d.getMonth() === m), lk = keluar.filter(x => x.d && x.d.getMonth() === m); const mi = lm.length, ko = lk.length;
       const akhir = awal + mi - ko; const a = (awal + akhir) / 2;
-      months.push({ k: m, bln: `${BLN[m]} ${y}`, awal, mi, ko, akhir, rate: a > 0 ? (ko / a) * 100 : 0 }); awal = akhir;
+      months.push({ k: m, bln: `${BLN[m]} ${y}`, awal, mi, ko, lm, lk, akhir, rate: a > 0 ? (ko / a) * 100 : 0 }); awal = akhir;
     }
     const years = [...new Set([...emp.map(r => yearOf(val(r, 'Tanggal Masuk'))), ...res.map(r => yearOf(val(r, 'Tanggal Resign'))), t.getFullYear()].filter(Boolean))].sort((a, b) => b - a);
     const avgHead = (head + awal) / 2;
     return { active, masuk, keluar, months, years, rate: avgHead > 0 ? (keluar.length / avgHead) * 100 : null };
   }, [data, yr]);
   return <Wrap loading={loading} data={data}>
+    {daftar && <Shell title={daftar.judul} sub={`${daftar.rows.length} orang`} onClose={() => setDaftar(null)} wide noSave><Tbl rows={daftar.rows} cols={daftar.cols} /></Shell>}
     <Head title="Turnover" sub="Rekap karyawan masuk dan keluar per bulan beserta persentase turnover."><Refresh onRefresh={onRefresh} /></Head>
     <Cards items={[{ v: fmt(T.active, 0), l: 'Karyawan aktif saat ini', t: 'blue' }, { v: fmt(T.masuk.length, 0), l: `Masuk di ${yr}`, t: 'green' }, { v: fmt(T.keluar.length, 0), l: `Keluar di ${yr}`, t: 'red' }, { v: T.rate === null ? '—' : `${fmt(T.rate, 1)}%`, l: `Turnover ${yr}`, t: 'amber' }]} />
     <div className="idrow-bar"><YearSel years={T.years} value={yr} set={setYr} /><button type="button" className="btn primary" onClick={onInput}>Catat karyawan keluar</button></div>
-    <Panel title={`Per bulan, ${yr}`} sub="Turnover = jumlah keluar dibagi rata-rata karyawan (awal dan akhir bulan). Karyawan masuk dihitung dari tanggal masuk.">
-      <Tbl limit0={12} rows={T.months} cols={[{ h: 'Bulan', r: m => <strong>{m.bln}</strong> }, { h: 'Awal', num: 1, r: m => m.awal }, { h: 'Masuk', num: 1, r: m => m.mi }, { h: 'Keluar', num: 1, r: m => m.ko }, { h: 'Akhir', num: 1, r: m => m.akhir }, { h: 'Turnover', num: 1, r: m => `${fmt(m.rate, 1)}%` }]} />
+    <Panel title={`Per bulan, ${yr}`} sub="Turnover = jumlah keluar dibagi rata-rata karyawan (awal dan akhir bulan). Karyawan masuk dihitung dari tanggal masuk. Klik angka Masuk atau Keluar untuk melihat namanya.">
+      <Tbl limit0={12} rows={T.months} cols={[{ h: 'Bulan', r: m => <strong>{m.bln}</strong> }, { h: 'Awal', num: 1, r: m => m.awal }, { h: 'Masuk', num: 1, r: m => <Angka n={m.mi} judul={`Karyawan masuk, ${m.bln}`} buka={() => setDaftar({ judul: `Karyawan masuk, ${m.bln}`, rows: m.lm, cols: KOL_MASUK })} /> }, { h: 'Keluar', num: 1, r: m => <Angka n={m.ko} judul={`Karyawan keluar, ${m.bln}`} buka={() => setDaftar({ judul: `Karyawan keluar, ${m.bln}`, rows: m.lk, cols: KOL_KELUAR })} /> }, { h: 'Akhir', num: 1, r: m => m.akhir }, { h: 'Turnover', num: 1, r: m => `${fmt(m.rate, 1)}%` }]} />
     </Panel>
     <Panel title="Daftar karyawan masuk" sub={`${T.masuk.length} orang masuk di ${yr}, dihitung dari tanggal masuk. Termasuk yang sudah keluar setelah masuk di tahun yang sama.`}>
-      <Tbl limit0={12} rows={T.masuk} cols={[{ h: 'Tanggal masuk', r: x => fd(x.d) }, { h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Status karyawan', r: x => x.st || '—' },
-        { h: 'Kontrak', r: x => <Bdg tone={x.pkwt ? 'amber' : 'green'} text={x.pkwt ? 'PKWT' : 'PKWTT'} /> }, { h: 'Masa kerja', r: x => x.mk }, { h: 'Status', r: x => <Bdg tone={x.out ? 'red' : 'green'} text={x.out ? 'Keluar' : 'Aktif'} /> }]} />
+      <Tbl limit0={12} rows={T.masuk} cols={KOL_MASUK} />
     </Panel>
     <Panel title="Daftar karyawan keluar" sub={`${T.keluar.length} orang keluar di ${yr}.`}>
-      <Tbl limit0={12} rows={T.keluar} cols={[{ h: 'Tanggal keluar', r: x => fd(x.d) }, { h: 'Nama', r: x => who(x.nama, x.id) }, { h: 'Jabatan', r: x => x.jab || '—' }, { h: 'Jenis', r: x => x.jenis || '—' }, { h: 'Keterangan', r: x => x.ket || '' }]} />
+      <Tbl limit0={12} rows={T.keluar} cols={KOL_KELUAR} />
     </Panel>
   </Wrap>;
 }
@@ -376,7 +383,7 @@ function KontrakPage({ data, loading, onRefresh, onOpen, canWriteKontrak }) {
     </Panel>
     <Panel title={`Per bulan, ${yr}`} sub="Dihitung dari tanggal awal kontrak (tanda tangan). Klik angkanya untuk melihat nama karyawan.">
       <Tbl limit0={12} rows={K.bln} cols={[{ h: 'Bulan', r: m => <strong>{m.b}</strong> }, ...[['Total TTD', 'total'], ['Baru', 'baru'], ['Perpanjangan', 'pj'], ['Menjadi PKWTT', 'tetap'], ['Kontrak berakhir', 'akhir']].map(([h, k]) => ({
-        h, num: 1, r: m => (m[k].length ? <button type="button" className="linkbtn angka-link" title={`Lihat ${m[k].length} nama: ${h}, ${m.b}`} onClick={() => setDaftar({ judul: `${h}, ${m.b}`, baris: m[k] })}>{m[k].length}</button> : 0)
+        h, num: 1, r: m => <Angka n={m[k].length} judul={`${h}, ${m.b}`} buka={() => setDaftar({ judul: `${h}, ${m.b}`, baris: m[k] })} />
       }))]} />
     </Panel>
   </Wrap>;
