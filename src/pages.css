@@ -32,3 +32,5 @@
 .ttable .angka-link { display:inline-block; min-width:28px; padding:4px 6px; margin:-4px -6px; text-align:right; font-weight:600; text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line); cursor:pointer; }
 .ttable .angka-link:hover { text-decoration-color:currentColor; }
 .ud-modal .tr-scroll { max-height:calc(92vh - 230px) !important; }
+.sk-in { height:34px; padding:0 8px; font:inherit; font-size:.8125rem; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+.ud-modal details > summary { cursor:pointer; font-weight:700; }

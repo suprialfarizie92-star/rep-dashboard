@@ -18,12 +18,12 @@ const saatIni = iso => {
   const left = Math.round((d - today()) / DAY);
   return `Saat ini: ${fd(d)} (${left < 0 ? `Lewat ${-left} hari` : left === 0 ? 'Hari ini' : `${left} hari lagi`})`;
 };
-const addMonths = (iso, n) => {
+export const addMonths = (iso, n) => {
   const d = toDate(iso); if (!d) return '';
   const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
   return isoOf(new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last)));
 };
-const addDays = (iso, n) => { const d = toDate(iso); return d ? isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)) : ''; };
+export const addDays = (iso, n) => { const d = toDate(iso); return d ? isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)) : ''; };
 
 const keysOf = (data, module) => { const s = new Set(); data.filter(x => x.module === module).forEach(x => Object.keys(x.data || {}).forEach(k => s.add(k))); return [...s]; };
 const colsOf = (data, module, spec) => { const keys = keysOf(data, module); return Object.fromEntries(Object.entries(spec).map(([id, [re, def]]) => [id, keys.find(k => re.test(k)) || def])); };
@@ -55,11 +55,11 @@ export function useFlash() {
   return [msg ? <div className="lic-done" role="status">{msg}</div> : null, setMsg];
 }
 
-export function Shell({ title, sub, onClose, onSubmit, busy, err, saveLabel = 'Simpan perubahan', wide, left, children, noSave }) {
+export function Shell({ title, sub, onClose, onSubmit, busy, err, saveLabel = 'Simpan perubahan', wide, lebar, left, children, noSave }) {
   useEffect(() => { const h = e => { if (e.key === 'Escape' && !busy) onClose(); }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, [busy, onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <form className="ud-modal" style={wide ? { width: 'min(100%, 880px)' } : undefined} onSubmit={e => { e.preventDefault(); onSubmit && onSubmit(); }} role="dialog" aria-modal="true">
+      <form className="ud-modal" style={wide || lebar ? { width: `min(100%, ${lebar || 880}px)` } : undefined} onSubmit={e => { e.preventDefault(); onSubmit && onSubmit(); }} role="dialog" aria-modal="true">
         <h2>{title}</h2>
         {sub && <p className="ud-sub">{sub}</p>}
         {children}
@@ -74,7 +74,7 @@ export function Shell({ title, sub, onClose, onSubmit, busy, err, saveLabel = 'S
     </div>
   );
 }
-const Fld = ({ label, hint, wide, children }) => <label className={`ud-field${wide ? ' ud-wide' : ''}`}>{label}{children}{hint && <small>{hint}</small>}</label>;
+export const Fld = ({ label, hint, wide, children }) => <label className={`ud-field${wide ? ' ud-wide' : ''}`}>{label}{children}{hint && <small>{hint}</small>}</label>;
 
 /* ---------- Kompetensi ---------- */
 export function KompetensiDialog({ it, data, kategori, onClose, onSaved }) {
@@ -104,7 +104,7 @@ export function KompetensiDialog({ it, data, kategori, onClose, onSaved }) {
 }
 
 /* ---------- Kontrak ---------- */
-const DURASI = [1, 2, 3, 6, 12, 24];
+export const DURASI = [1, 2, 3, 6, 12, 24];
 export function KontrakDialog({ x, data, onClose, onSaved }) {
   const C = useMemo(() => colsOf(data, 'Data_Karyawan', { awal: [/^awal\s*kontrak/i, 'Awal Kontrak'], akhir: [/^akhir\s*kontrak/i, 'Akhir Kontrak'] }), [data]);
   const rec = recOf(data, 'Data_Karyawan', x.ri);
